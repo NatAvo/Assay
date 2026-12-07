@@ -1,5 +1,6 @@
 import json
 import re
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from conftest import ROOT, Game
@@ -166,7 +167,7 @@ def test_check_command(game):
     assert out[-1] == "Assay: no differences found.", out
     game.world.player.hpPerStamina = 10
     game.lua.execute('SlashCmdList.ASSAY("check")')
-    assert out[-1] == "Assay: 1 conversions differ from the game."
+    assert out[-1] == "Assay: 1 conversions differ from the game. Type /assay report to report it."
 
 
 def test_summary_compare_style_shows_differences(game):
@@ -202,3 +203,99 @@ def test_fork_does_not_claim_upstream_identity():
         text = toc.read_text("utf-8-sig")
         assert "## Interface: 16001" in text
         assert not re.search("X-(WoWI|Wago|Curse)", text)
+
+
+def details(game) -> str:
+    return "\n".join(game.Assay.Report.GetDetails(game.Assay.Report).values())
+
+
+def issue(game, kind, description):
+    report = game.Assay.Report
+    url = report.GetURL(report, kind, description, report.GetDetails(report))
+    parts = urlsplit(url)
+    assert (parts.netloc, parts.path) == ("github.com", "/NatAvo/Assay/issues/new")
+    return url, {key: value[0] for key, value in parse_qs(parts.query, strict_parsing=True).items()}
+
+
+def test_report_describes_the_last_item(game):
+    game.equip(HEAD, game.item("Old Helm", "INVTYPE_HEAD", "+1 Agility"))
+    game.hover(game.item("New Helm", "INVTYPE_HEAD", "+2 Agility", "Equip: Increased Defense +5."))
+    text = details(game)
+    for expected in ("Level 60 Human WARRIOR", "Last item: New Helm (item 2)", "  Equip: Increased Defense +5.",
+                     "Equipped: Old Helm (item 1)", "  If equipped, replacing Old Helm:", "Conversion check: no differences"):
+        assert expected in text
+    assert re.search(r"  Dodge: 12\.41% -> ", text)
+
+
+def test_report_leaves_out_people(game):
+    game.hover(game.item("Ring", "INVTYPE_FINGER", "+5 Stamina", "|cff00ff00<Made by Somebody>|r", "<Gift from Friend2>"))
+    text = details(game)
+    assert "+5 Stamina" in text
+    for private in ("Somebody", "Friend2", "Tester", "Player-1", "|H"):
+        assert private not in text
+
+
+def test_report_link_survives_encoding(game):
+    game.hover(game.item("Ring", "INVTYPE_FINGER", "+5 Stamina"))
+    description = "50% off & wrong?\nTwo lines #1 + \u00fcml\u00e4ut"
+    url, query = issue(game, "problem", description)
+    assert url.isascii() and " " not in url
+    assert query["title"] == "Problem: "
+    assert query["body"] == f"{description}\n\n```\n{details(game)}\n```"
+
+
+def test_suggestion_has_no_details(game):
+    game.hover(game.item("Ring", "INVTYPE_FINGER", "+5 Stamina"))
+    assert issue(game, "idea", "More rows")[1] == {"title": "Suggestion: ", "body": "More rows"}
+
+
+def test_long_report_is_shortened(game):
+    game.hover(game.item("Ring", "INVTYPE_FINGER", *[f"+{i} Stamina" + " and other text" * 10 for i in range(1, 50)]))
+    url, query = issue(game, "problem", "\u88c5" * 500)
+    assert len(url) <= 6000
+    assert query["body"].startswith("\u88c5" * 500) and query["body"].endswith("(shortened)\n```")
+
+
+def test_error_is_reported_and_tooltip_recovers(game):
+    item = game.item("Ring", "INVTYPE_FINGER", "+5 Stamina")
+    game.world.expectErrors = True
+    working = game.Assay.Projection.GetResults
+    game.lua.eval("function(p) p.GetResults = function() error('broken') end end")(game.Assay.Projection)
+    game.hover(item)
+    game.hover(item)
+    assert len(list(game.world.errors)) == 1  # still passed on to the game's error handler
+    text = details(game)
+    assert re.search(r"Error \(2x\): .*broken", text) and "  stack line 1" in text and "Assay showed nothing" in text
+    game.Assay.Projection.GetResults = working
+    assert "Health" in game.hover(item)
+
+
+def test_report_works_without_an_item_or_visible_stats(game):
+    game.world.secret = True
+    assert "Conversion check: stats are hidden" in details(game)
+
+
+def test_report_command_opens_window_once(game):
+    made = game.lua.eval("""function()
+        local gui, made = LibStub("AceGUI-3.0"), {}
+        gui.Create = function(_, kind)
+            local widget = setmetatable({ callbacks = {} }, { __index = function() return function() end end })
+            widget.SetCallback = function(self, name, f) self.callbacks[name] = f end
+            widget.SetText = function(self, text) self.text = text end
+            made[#made + 1] = widget
+            widget.kind = kind
+            return widget
+        end
+        gui.Release = function() end
+        SlashCmdList.ASSAY("report")
+        SlashCmdList.ASSAY("report")
+        return made
+    end""")()
+    window, kind, description, link, _ = made.values()
+    description.callbacks.OnTextChanged(description, "OnTextChanged", "Wrong dodge")
+    assert "body=Wrong%20dodge%0A" in link.text
+    kind.callbacks.OnValueChanged(kind, "OnValueChanged", "idea")
+    assert link.text.endswith("title=Suggestion%3A%20&body=Wrong%20dodge")
+    window.callbacks.OnClose(window)
+    game.lua.execute('SlashCmdList.ASSAY("report")')
+    assert len(list(made)) == 10

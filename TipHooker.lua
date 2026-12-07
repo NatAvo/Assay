@@ -1,4 +1,5 @@
-﻿local addonName, addon = ...
+﻿-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
+local addonName, addon = ...
 
 addon.NewTooltipSystem = GameTooltip.IsTooltipType
 
@@ -7,10 +8,16 @@ local enabled = false
 
 local runningHandler = {}
 
+local function HandleError(message)
+	addon.Report:RecordError(message, debugstack(2))
+	CallErrorHandler(message)
+end
+
 local RunHandler = function(tooltip)
 	if enabled and not runningHandler[tooltip] then
 		runningHandler[tooltip] = true
-		handler(tooltip)
+		-- An error must not leave the tooltip marked as running, or it would be skipped until a reload
+		xpcall(function() handler(tooltip) end, HandleError)
 		runningHandler[tooltip] = nil
 	end
 end
