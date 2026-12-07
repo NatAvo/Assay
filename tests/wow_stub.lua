@@ -1,7 +1,7 @@
 -- A stand-in for the parts of the Forever client (1.60.1) that Assay touches.
 -- The tests set World.items, World.equipped and World.player, then read the tooltip lines back.
 World = {
-	items = {}, equipped = {}, secret = false, known = {},
+	items = {}, equipped = {}, errors = {}, secret = false, known = {},
 	player = { class = "WARRIOR", classID = 1, race = "Human", level = 60 },
 }
 local SECRET = {}
@@ -31,7 +31,8 @@ function string.format(f, ...)
 	return rawformat(f, ...)
 end
 format = string.format
-function debugstack() return "" end
+function debugstack() return "stack line 1\nstack line 2" end
+function CallErrorHandler(message) World.errors[#World.errors + 1] = message end
 function geterrorhandler() return error end
 function securecallfunction(f, ...) return f(...) end
 function xpcall_args(f, h, ...) return f(...) end
@@ -126,6 +127,11 @@ UISpecialFrames = {}
 C_Timer = { After = function(_, f) f() end, NewTicker = function() return { Cancel = function() end } end }
 EventRegistry = { RegisterFrameEventAndCallback = function() end, RegisterFrameEventAndCallbackWithHandle = function(_, _, f) f() end, UnregisterFrameEvent = function() end }
 TooltipDataProcessor = { AddTooltipPreCall = function(_, f) World.preCall = f end }
+C_TooltipInfo = { GetHyperlink = function(link)
+	local data = { lines = { { leftText = World.items[link].name } } }
+	for _, text in ipairs(World.items[link].lines) do data.lines[#data.lines + 1] = { leftText = text } end
+	return data
+end }
 TooltipUtil = { GetDisplayedItem = function(tooltip) return nil, tooltip.link end }
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
 C_EventUtils = { IsEventValid = function() return true end }
@@ -239,7 +245,9 @@ function Hover(link)
 	tip.GetAnchorType = function() return "ANCHOR_RIGHT" end
 	tip.GetPrimaryTooltipInfo = function() return { tooltipData = data } end
 	tip.GetPrimaryTooltipData = function() return data end
+	World.errors = {}
 	World.preCall(tip)
+	if World.errors[1] and not World.expectErrors then error(World.errors[1], 0) end
 	local out = {}
 	for i = original + 1, #data.lines do
 		local l = data.lines[i]

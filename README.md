@@ -14,7 +14,7 @@ Melee crit             10.00% -> 10.10% (+0.10%)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.1.0 passes its tests against a simulated client but hasn't been checked in the game yet.
+**Status:** 0.2.0 passes its tests against a simulated client but hasn't been checked in the game yet.
 
 ## What it shows
 
@@ -37,6 +37,14 @@ Don't run it together with RatingBuster: both would add to the same tooltips.
 - `/assay` opens the options. **Projected stats** controls the lines above. RatingBuster's Stat Summary is still there, but off by default.
 - `/assay check` compares Assay's conversions with what the game reports and prints any difference. Run it after a patch.
 
+- `/assay report` helps you report a problem or suggest something.
+
+## Report a problem
+
+If an item's numbers look wrong, hover over it, then type `/assay report` or use **Report a problem** in the options. Describe what happened, copy the link and paste it into your browser. It opens a new GitHub issue that's already filled in, for you to check and submit. You need a GitHub account.
+
+Addons can't use the internet, so nothing is sent until you submit that page. A problem report includes the versions of Assay and the game, your language, level, race and class, a few other tooltip addons if you use them, the last item you looked at and what it would replace, what Assay showed, the conversion check, and any errors Assay had. The window shows all of it. It leaves out your character's name and realm, and who crafted an item. A suggestion includes only what you write.
+
 ## Limits
 
 - Procs, "Use:" effects and changes to set bonuses aren't counted.
@@ -48,7 +56,7 @@ Don't run it together with RatingBuster: both would add to the same tooltips.
 
 ## Changes from RatingBuster
 
-- Added the projected stats and `/assay check`.
+- Added the projected stats, `/assay check` and `/assay report`.
 - Added Forever's rating conversions, such as 14 critical strike rating for 1%.
 - Fixed item lines that weren't recognized, including haste, expertise, spell penetration and all resistances.
 - Attack power and spell damage against one creature type no longer count as general stats.

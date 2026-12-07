@@ -234,6 +234,19 @@ local options = {
 				addon.Projection:Check()
 			end,
 		},
+		report = {
+			type = "execute",
+			name = "Report a problem",
+			desc = "Report a problem or suggest an improvement. Opens a window with a link to copy; nothing is sent by itself.",
+			order = 2.5,
+			func = function()
+				-- Let the options window finish handling the click first
+				C_Timer.After(0, function()
+					LibStub("AceConfigDialog-3.0"):Close(addonNameWithVersion)
+					addon.Report:Open()
+				end)
+			end,
+		},
 		projection = addon.Projection:GetOptions(getOption, setOption),
 		pp = {
 			type = "execute",

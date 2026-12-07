@@ -402,13 +402,26 @@ end
 ---@param link string
 ---@param statModContext StatModContext
 function Projection:AddToTooltip(tooltip, lines, link, statModContext)
+	local isEquipment = StatLogic:GetDiffID(link)
+	local isComparison = (tooltip:GetName() or ""):find("ShoppingTooltip")
+	if isEquipment and not isComparison then
+		addon.Report:RecordItem(link)
+	end
+
 	local profile = Assay.db.profile
 	if not profile.showProjection then return end
 	-- Covers the comparison tooltips, which show what's already equipped
 	if C_Item.IsEquippedItem(link) then return end
 	-- Without live totals there's nothing to project from, and changes worked out now could be wrong
 	if not First(GetDodgeChance()) then return end
-	if not StatLogic:GetDiffID(link) or not addon.IsValidSlotAndType(tooltip) then return end
+	if not isEquipment or not addon.IsValidSlotAndType(tooltip) then return end
+
+	local function AddLine(left, leftColor, right, rightColor)
+		addon.AddLine(tooltip, lines, left, leftColor, right, rightColor)
+		if not isComparison then
+			addon.Report:RecordLine(left, right)
+		end
+	end
 
 	local comparisons = self:GetComparisons(link, statModContext)
 	if not comparisons then return end
@@ -418,7 +431,7 @@ function Projection:AddToTooltip(tooltip, lines, link, statModContext)
 		if #results > 0 then
 			local replaced = ReplacedNames(comparison)
 			addon.AddLine(tooltip, lines, " ")
-			addon.AddLine(tooltip, lines, replaced == "" and "If equipped:" or ("If equipped, replacing %s:"):format(replaced), HIGHLIGHT_FONT_COLOR)
+			AddLine(replaced == "" and "If equipped:" or ("If equipped, replacing %s:"):format(replaced), HIGHLIGHT_FONT_COLOR)
 			if profile.projVerdict then
 				local verdict = {}
 				for _, result in ipairs(results) do
@@ -427,12 +440,11 @@ function Projection:AddToTooltip(tooltip, lines, link, statModContext)
 					end
 				end
 				if #verdict > 0 then
-					addon.AddLine(tooltip, lines, table.concat(verdict, ", "), HIGHLIGHT_FONT_COLOR)
+					AddLine(table.concat(verdict, ", "), HIGHLIGHT_FONT_COLOR)
 				end
 			end
 			for _, result in ipairs(results) do
-				addon.AddLine(
-					tooltip, lines,
+				AddLine(
 					result.label, NORMAL_FONT_COLOR,
 					("%s -> %s (%s)"):format(result.now, result.after, Colored(result.delta, result.better)), HIGHLIGHT_FONT_COLOR
 				)
@@ -445,7 +457,8 @@ end
 -- Conversion check --
 ----------------------
 -- Compares the conversions Assay uses with what the client reports, to catch changes after a patch
-function Projection:Check()
+---@return { name: string, ours: number, games: number?, matches: boolean? }[]? results nil while the game hides stats
+function Projection:GetCheckResults()
 	local context = StatLogic:NewStatModContext({
 		profile = Assay.db:GetCurrentProfile(),
 		specGroup = Assay:GetDisplayedSpecGroup(),
@@ -454,7 +467,6 @@ function Projection:Check()
 	local _, agility = UnitStat("player", LE_UNIT_STAT_AGILITY)
 	local _, intellect = UnitStat("player", LE_UNIT_STAT_INTELLECT)
 	if not Sum(agility, intellect) then
-		print("Assay: the game is hiding your stats right now. Try again out of combat.")
 		return
 	end
 
@@ -479,19 +491,38 @@ function Projection:Check()
 		table.insert(checks, { rating[1] .. " per rating point", context(rating[3]), bonus and bonus / 100 })
 	end
 
-	local different = 0
+	local results = {}
 	for _, check in ipairs(checks) do
-		local name, ours, games = check[1], check[2], Sum(check[3])
-		if not games then
-			print(("Assay: %s: %.4f (the game gave no value to compare)"):format(name, ours))
-		else
+		local result = { name = check[1], ours = check[2], games = Sum(check[3]) }
+		if result.games then
 			-- The tables are rounded to four decimals
-			local matches = math.abs(ours - games) <= math.max(0.0001, games * 0.01)
-			if not matches then
+			result.matches = math.abs(result.ours - result.games) <= math.max(0.0001, result.games * 0.01)
+		end
+		table.insert(results, result)
+	end
+	return results
+end
+
+function Projection:Check()
+	local results = self:GetCheckResults()
+	if not results then
+		print("Assay: the game is hiding your stats right now. Try again out of combat.")
+		return
+	end
+	local different = 0
+	for _, result in ipairs(results) do
+		if result.games then
+			if not result.matches then
 				different = different + 1
 			end
-			print(("Assay: %s: %.4f, game %.4f %s"):format(name, ours, games, Colored(matches and "OK" or "DIFFERENT", matches)))
+			print(("Assay: %s: %.4f, game %.4f %s"):format(result.name, result.ours, result.games, Colored(result.matches and "OK" or "DIFFERENT", result.matches)))
+		else
+			print(("Assay: %s: %.4f (the game gave no value to compare)"):format(result.name, result.ours))
 		end
 	end
-	print(different == 0 and "Assay: no differences found." or ("Assay: %d conversions differ from the game."):format(different))
+	if different == 0 then
+		print("Assay: no differences found.")
+	else
+		print(("Assay: %d conversions differ from the game. Type /assay report to report it."):format(different))
+	end
 end
