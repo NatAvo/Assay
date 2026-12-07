@@ -9,11 +9,11 @@ Translated by:
 local _, addon = ...
 
 ---@type RatingBusterLocale
-local L = LibStub("AceLocale-3.0"):NewLocale("RatingBuster", "frFR")
+local L = LibStub("AceLocale-3.0"):NewLocale("Assay", "frFR")
 if not L then return end
 addon.S = {}
 local S = addon.S
-local StatLogic = LibStub("StatLogic")
+local StatLogic = LibStub("AssayStatLogic")
 L["RatingBuster Options"] = "RatingBuster Options"
 ---------------------------
 -- Slash Command Options --

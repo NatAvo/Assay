@@ -1,3 +1,4 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local addonName, addon = ...
 
 --[[
@@ -25,15 +26,9 @@ Features:
 -- This library is still in early development, please consider not using this library until the documentation is writen on wowace.
 -- Unless you don't mind putting up with breaking changes that may or may not happen during early development.
 
---[===[@non-debug@
--- Add 80000 to always supercede Whitetooth's revisions
-local MINOR_VERSION = 80000 + @project-revision@
---@end-non-debug@]===]
---@debug@
-local MINOR_VERSION = 2 ^ 32 -- LibStub doesn't accept math.huge as a number
---@end-debug@
+local MINOR_VERSION = 1
 
 ---@class StatLogic
-local StatLogic = LibStub:NewLibrary(addonName, MINOR_VERSION)
+local StatLogic = LibStub:NewLibrary(addonName, MINOR_VERSION) -- addonName is AssayStatLogic
 
 addon.tocversion = select(4, GetBuildInfo())

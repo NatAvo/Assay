@@ -7,11 +7,11 @@ Translated by:
 local _, addon = ...
 
 ---@type RatingBusterLocale
-local L = LibStub("AceLocale-3.0"):NewLocale("RatingBuster", "deDE")
+local L = LibStub("AceLocale-3.0"):NewLocale("Assay", "deDE")
 if not L then return end
 addon.S = {}
 local S = addon.S
-local StatLogic = LibStub("StatLogic")
+local StatLogic = LibStub("AssayStatLogic")
 ----
 -- This file is coded in UTF-8
 ----

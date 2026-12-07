@@ -1,6 +1,6 @@
-libs/*
-!libs/TipHooker-1.0
-!libs/StatLogic
+dist/
+__pycache__/
+.pytest_cache/
 .release
 .vscode
 node_modules

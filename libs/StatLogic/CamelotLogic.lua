@@ -1,8 +1,26 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local addonName, addon = ...
 ---@class StatLogic
 local StatLogic = LibStub:GetLibrary(addonName)
 
-StatLogic.RatingBase = {}
+-- Rating needed for 1% (or 1 Defense), from the Forever client's GameTables/CombatRatings.txt.
+-- Unlike later expansions, the cost is the same at every level.
+addon.flatRatings = true
+StatLogic.RatingBase = {
+	[StatLogic.Stats.DefenseRating] = 1,
+	[StatLogic.Stats.DodgeRating] = 12,
+	[StatLogic.Stats.ParryRating] = 15,
+	[StatLogic.Stats.BlockRating] = 5,
+	[StatLogic.Stats.MeleeHitRating] = 10,
+	[StatLogic.Stats.RangedHitRating] = 10,
+	[StatLogic.Stats.SpellHitRating] = 10,
+	[StatLogic.Stats.MeleeCritRating] = 14,
+	[StatLogic.Stats.RangedCritRating] = 14,
+	[StatLogic.Stats.SpellCritRating] = 14,
+	[StatLogic.Stats.MeleeHasteRating] = 10,
+	[StatLogic.Stats.RangedHasteRating] = 10,
+	[StatLogic.Stats.SpellHasteRating] = 10,
+}
 
 local OCTRegenMP = 0.25
 
@@ -105,7 +123,7 @@ addon.CritPerAgi = {
 	["SHAMAN"] = {
 		0.1650, 0.1650, 0.1571, 0.1571, 0.1500, 0.1500, 0.1500, 0.1435, 0.1435, 0.1375,
 		0.1375, 0.1320, 0.1320, 0.1269, 0.1222, 0.1179, 0.1179, 0.1138, 0.1138, 0.1065,
-		0.1065, 0.1031, 0.1031, 0.0100, 0.0971, 0.0943, 0.0943, 0.0917, 0.0917, 0.0868,
+		0.1065, 0.1031, 0.1031, 0.1000, 0.0971, 0.0943, 0.0943, 0.0917, 0.0917, 0.0868,
 		0.0868, 0.0846, 0.0825, 0.0825, 0.0786, 0.0767, 0.0767, 0.0750, 0.0750, 0.0717,
 		0.0702, 0.0702, 0.0688, 0.0673, 0.0660, 0.0647, 0.0635, 0.0623, 0.0623, 0.0600,
 		0.0589, 0.0579, 0.0579, 0.0569, 0.0550, 0.0541, 0.0532, 0.0532, 0.0524, 0.0508,
@@ -1035,6 +1053,51 @@ elseif addon.playerRace == "Troll" then
 end
 
 StatLogic.StatModTable["ALL"] = {
+	["ADD_MELEE_HIT_RATING_MOD_HIT_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_RANGED_HIT_RATING_MOD_HIT_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_SPELL_HIT_RATING_MOD_HIT_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_MELEE_CRIT_RATING_MOD_CRIT_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_RANGED_CRIT_RATING_MOD_CRIT_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_SPELL_CRIT_RATING_MOD_CRIT_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_MELEE_HASTE_RATING_MOD_HASTE_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_RANGED_HASTE_RATING_MOD_HASTE_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
+	["ADD_SPELL_HASTE_RATING_MOD_HASTE_RATING"] = {
+		{
+			["value"] = 1,
+		},
+	},
 	["ADD_HEALTH_MOD_STA"] = {
 		{
 			["value"] = 15,

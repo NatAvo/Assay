@@ -1,0 +1,204 @@
+import json
+import re
+
+import pytest
+from conftest import ROOT, Game
+
+HEAD, FINGER1, FINGER2, MAINHAND, OFFHAND = 1, 11, 12, 16, 17
+PARSE = """function(text)
+    local out = {}
+    for _, v in ipairs(LibStub("AssayStatLogic"):GetStatGroupValues(text, "x", HIGHLIGHT_FONT_COLOR)) do
+        for _, stat in ipairs(v.statGroup or {}) do out[#out + 1] = tostring(stat) .. "=" .. v.value end
+        if not v.statGroup then out[#out + 1] = "ignored" end
+    end
+    return table.concat(out, ",")
+end"""
+
+
+def test_agility_and_defense_become_derived_stats(game):
+    game.equip(HEAD, game.item("Old Helm", "INVTYPE_HEAD", "100 Armor"))
+    rows = game.hover(game.item("New Helm", "INVTYPE_HEAD", "100 Armor", "+2 Agility", "Equip: Increased Defense +5."))
+    assert "If equipped, replacing Old Helm:" in rows
+    assert rows["Dodge"] == "12.41% -> 12.71% (+0.30%)"
+    assert rows["Parry"] == "10.00% -> 10.20% (+0.20%)"
+    assert rows["Melee crit"] == "10.00% -> 10.10% (+0.10%)"
+    assert rows["Enemy miss chance"] == "5.00% -> 5.20% (+0.20%)"
+    assert rows["Enemy crit chance"] == "5.00% -> 4.80% (-0.20%)"
+    assert "Enemy crit chance|5.00% -> 4.80% (<g>" in game.raw  # lower is better
+    assert "Effective health" not in rows  # 0.04% isn't worth a line
+
+
+def test_losses_and_effective_health(game):
+    game.equip(HEAD, game.item("Old", "INVTYPE_HEAD", "500 Armor", "+20 Stamina"))
+    rows = game.hover(game.item("New", "INVTYPE_HEAD", "100 Armor", "+10 Strength"))
+    assert rows["Health"] == "5000 -> 4700 (-300)"
+    assert rows["Armor"] == "5000 -> 4600 (-400)"
+    assert rows["Attack power"] == "500 -> 520 (+20)"
+    before, after = 5000 / (1 - 5000 / 10500), 4700 / (1 - 4600 / 10100)
+    assert rows["Effective health"] == f"{before:.0f} -> {after:.0f} ({(after / before - 1) * 100:+.1f}%)"
+    assert "Health|5000 -> 4700 (<r>" in game.raw
+
+
+def test_rings_compare_with_both_slots(game):
+    game.equip(FINGER1, game.item("Ring A", "INVTYPE_FINGER", "+5 Stamina"))
+    game.equip(FINGER2, game.item("Ring B", "INVTYPE_FINGER", "+10 Stamina"))
+    game.hover(game.item("Ring C", "INVTYPE_FINGER", "+8 Stamina"))
+    first, second = game.raw.split("replacing Ring B")
+    assert "replacing Ring A" in first and "5000 -> 5045" in first
+    assert "5000 -> 4970" in second
+
+
+def test_empty_slot(game):
+    rows = game.hover(game.item("Ring", "INVTYPE_FINGER", "+8 Stamina"))
+    assert "If equipped:" in rows and rows["Health"] == "5000 -> 5120 (+120)"
+    assert game.raw.count("If equipped") == 1
+
+
+def test_two_hander_replaces_shield():
+    game = Game(block=15.0)
+    game.equip(MAINHAND, game.item("Sword", "INVTYPE_WEAPONMAINHAND", "+5 Strength", classID=2, subclassID=7))
+    game.equip(OFFHAND, game.item("Shield", "INVTYPE_SHIELD", "2000 Armor", "40 Block", subclassID=6))
+    rows = game.hover(game.item("Axe", "INVTYPE_2HWEAPON", "+20 Strength", classID=2, subclassID=1))
+    assert "If equipped, replacing Sword + Shield:" in rows
+    assert rows["Block"] == "15.00% -> 0.00% (-15.00%)"
+    assert rows["Armor"] == "5000 -> 3000 (-2000)"
+    assert rows["Attack power"] == "500 -> 530 (+30)"
+
+
+def test_shield_block_value_is_not_block_chance():
+    game = Game(block=15.0)
+    game.equip(OFFHAND, game.item("Old", "INVTYPE_SHIELD", "2000 Armor", "20 Block", subclassID=6))
+    rows = game.hover(game.item("New", "INVTYPE_SHIELD", "2100 Armor", "40 Block", subclassID=6))
+    assert "Block" not in rows and rows["Armor"] == "5000 -> 5100 (+100)"
+
+
+@pytest.mark.parametrize("line, row, expected", [
+    ("+12 Dodge", "Dodge", "12.41% -> 13.41% (+1.00%)"),
+    ("Equip: Increases your chance to Dodge an attack by 1.0%.", "Dodge", "12.41% -> 13.41% (+1.00%)"),
+    ("+15 Parry", "Parry", "10.00% -> 11.00% (+1.00%)"),
+    ("+14 Critical Strike", "Melee crit", "10.00% -> 11.00% (+1.00%)"),
+    ("Equip: Improves your chance to hit by 1.0%.", "Melee hit", "0.00% -> 1.00% (+1.00%)"),
+    ("+10 Hit", "Melee hit", "0.00% -> 1.00% (+1.00%)"),
+    ("Equip: Increases your attack speed and casting speed by 1.0%.", "Melee haste", "0.00% -> 1.00% (+1.00%)"),
+])
+@pytest.mark.parametrize("level", [10, 60])
+def test_ratings_and_percentages_agree_at_every_level(line, row, expected, level):
+    game = Game(level=level)
+    assert game.hover(game.item("New", "INVTYPE_HEAD", line, level=level))[row] == expected
+
+
+def test_caster_sees_spell_stats():
+    game = Game("MAGE", 8, mana=4000)
+    rows = game.hover(game.item("Hat", "INVTYPE_HEAD", "+20 Intellect", subclassID=1))
+    assert rows["Mana"] == "4000 -> 4300 (+300)"
+    assert rows["Spell crit"] == "5.00% -> 5.34% (+0.34%)"
+    assert "Attack power" not in rows
+
+
+@pytest.mark.parametrize("cls, class_id", [("WARRIOR", 1), ("PALADIN", 2), ("HUNTER", 3), ("ROGUE", 4), ("PRIEST", 5),
+                                           ("SHAMAN", 7), ("MAGE", 8), ("WARLOCK", 9), ("DRUID", 11)])
+def test_every_class_loads(cls, class_id):
+    game = Game(cls, class_id, mana=0 if cls in ("WARRIOR", "ROGUE") else 3000)
+    rows = game.hover(game.item("Ring", "INVTYPE_FINGER", "+10 Agility", "+10 Stamina", "+10 Spirit"))
+    assert "Dodge" in rows and "Health" in rows
+    assert ("Mana" in rows) is False  # none of these stats gives mana
+
+
+def test_nothing_shown_when_stats_are_secret_then_recovers(game):
+    item = game.item("Ring", "INVTYPE_FINGER", "+10 Stamina")
+    game.world.secret = True
+    assert game.hover(item) == {}
+    game.world.secret = False
+    assert "Health" in game.hover(item)
+
+
+def test_totals_are_live_even_when_the_change_is_cached(game):
+    item = game.item("Ring", "INVTYPE_FINGER", "+10 Stamina")
+    game.hover(item)
+    game.world.player.health = 6000
+    assert game.hover(item)["Health"] == "6000 -> 6150 (+150)"
+
+
+def test_hidden_for_equipped_unusable_and_disabled(game):
+    equipped = game.item("Helm", "INVTYPE_HEAD", "+10 Stamina")
+    game.equip(HEAD, equipped)
+    assert game.hover(equipped) == {}
+    assert game.hover(game.item("Unusable", "INVTYPE_HEAD", "+20 Stamina", usable=False)) == {}
+    assert game.hover(game.item("Potion", "", "Use: Restores 100 health.")) == {}
+    other = game.item("Other", "INVTYPE_HEAD", "+20 Stamina")
+    assert game.hover(other)
+    game.db.profile.showProjection = False
+    assert game.hover(other) == {}
+
+
+def test_creature_specific_attack_power_is_not_counted(game):
+    assert game.hover(game.item("Ring", "INVTYPE_FINGER", "Equip: +30 Attack Power against Undead.")) == {}
+
+
+def test_client_item_stat_lines_are_understood(game):
+    """Every stat line the client can put on an item parses, with the right sign."""
+    strings = json.loads((ROOT / "tests" / "global_strings.json").read_text("utf-8"))
+    source = (ROOT / "libs/StatLogic/locales/GlobalPatterns.lua").read_text("utf-8-sig")
+    table = source[source.index("local tooltipItemStat = {"):source.index("local function normalizeItemStat")]
+    parse, wrong = game.lua.eval(PARSE), []
+    for key in re.findall(r'\["(TOOLTIP_ITEM_STAT_[A-Z_-]+)"\]', table):
+        if re.search("INCREASE_DAMAGE_DECREASE|DECREASE_DAMAGE_INCREASE", key):
+            continue  # known gap: one number up, the other down
+        text = re.sub(r"%\d\$d", "7", re.sub(r"%\d\$\.1f", "1.5", strings[key])).replace("%%", "%")
+        result = parse(text)
+        good = result == "ignored" if "_VS_" in key else result and ("=-" in result) == key.endswith("_DECREASE")
+        if not good:
+            wrong.append((text, result))
+    assert not wrong
+
+
+def test_conversion_tables_never_rise_with_level(game):
+    for table in ("CritPerAgi", "SpellCritPerInt"):
+        for cls, levels in game.AssayStatLogic[table].items():
+            values = [levels[i] for i in range(1, 61)]
+            assert all(a >= b > 0 for a, b in zip(values, values[1:])) or not any(values), (table, cls)
+
+
+def test_check_command(game):
+    out = []
+    game.g.print = lambda *a: out.append(" ".join(map(str, a)))
+    game.lua.execute('SlashCmdList.ASSAY("check")')
+    assert out[-1] == "Assay: no differences found.", out
+    game.world.player.hpPerStamina = 10
+    game.lua.execute('SlashCmdList.ASSAY("check")')
+    assert out[-1] == "Assay: 1 conversions differ from the game."
+
+
+def test_summary_compare_style_shows_differences(game):
+    """Upstream issue 307: with the summary's "Compare" style, the differences never appeared."""
+    old = game.item("Old", "INVTYPE_HEAD", "+10 Stamina")
+    new = game.item("New", "INVTYPE_HEAD", "+20 Stamina")
+    game.equip(HEAD, old)
+    game.db["global"].showSum = True
+    game.db["global"].sumDiffStyle = "comp"
+    lines = game.lua.eval("""function(old, new)
+        GameTooltip.link, GameTooltip.GetObjectType = new, function() return "GameTooltip" end
+        local tip, lines = CreateFrame("GameTooltip", "ShoppingTooltip1"), {}
+        tip.link, tip.GetOwner = old, function() return GameTooltip end
+        tip.GetPrimaryTooltipData = function() return { lines = {} } end
+        Assay:StatSummary(tip, lines, old, LibStub("AssayStatLogic"):NewStatModContext({ profile = "x" }))
+        local out = {}
+        for _, l in ipairs(lines) do out[#out + 1] = l.leftText .. "|" .. (l.rightText or "") end
+        return table.concat(out, "\\n")
+    end""")(old, new)
+    assert "+150" in lines
+
+
+def test_options_are_valid(game):
+    game.lua.execute("""
+        local registry = LibStub("AceConfigRegistry-3.0")
+        for name in registry:IterateOptionsTables() do
+            registry:ValidateOptionsTable(registry:GetOptionsTable(name, "dialog", "Test-1"), name)
+        end""")
+
+
+def test_fork_does_not_claim_upstream_identity():
+    for toc in (ROOT / "Assay.toc", ROOT / "libs/StatLogic/AssayStatLogic.toc"):
+        text = toc.read_text("utf-8-sig")
+        assert "## Interface: 16001" in text
+        assert not re.search("X-(WoWI|Wago|Curse)", text)

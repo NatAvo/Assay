@@ -1,192 +1,71 @@
-# RatingBuster
+# Assay
 
-![RatingBuster](https://user-images.githubusercontent.com/7716908/186707338-2bcf29cc-0529-4be9-9a4b-d29b621580fa.png)
+A World of Warcraft: Forever addon that shows what equipping an item would do to your character. The game's own comparison stops at raw stats such as +2 Agility and +5 Defense. Assay adds what those stats turn into, as before and after totals:
 
-RatingBuster converts combat ratings in your tooltips into percentages, so that you have more meaningful information when comparing different items.
+```
+If equipped, replacing Old Helm:
++0.10% crit
+Dodge                  12.41% -> 12.71% (+0.30%)
+Parry                  10.00% -> 10.20% (+0.20%)
+Enemy miss chance        5.00% -> 5.20% (+0.20%)
+Enemy crit chance        5.00% -> 4.80% (-0.20%)
+Melee crit             10.00% -> 10.10% (+0.10%)
+```
 
-The design aim of RatingBuster is to provide detailed, meaningful and customizable information about items so you can easily decide for yourself which item is better.
+Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-<img width="286" height="292" alt="image" src="https://github.com/user-attachments/assets/6b163d16-93d8-4bc4-bb5b-127fadf90562" />
+**Status:** 0.1.0 passes its tests against a simulated client but hasn't been checked in the game yet.
 
-Originally written by Whitetooth (https://github.com/hotdogee)
+## What it shows
 
-## Installation:
-Available for download at:
+- **Survival:** health, armor, physical damage reduction, effective health, dodge, parry, block, and an enemy's chance to miss or crit you
+- **Melee, ranged and spells:** attack power, spell damage, healing, crit, hit and haste
+- **Mana:** mana and mana regeneration
 
-[CurseForge](https://www.curseforge.com/wow/addons/ratingbuster-classic) | [WoWInterface](https://www.wowinterface.com/downloads/info26235-RatingBusterClassic.html#info) | [Wago Addons](https://addons.wago.io/addons/ratingbuster) | [WowUp](https://wowup.io/addons/54151) | [GitHub Releases](https://github.com/raethkcj/RatingBuster/releases/latest)
+Only stats that would change are listed. Which groups appear depends on your class and talents, and you can change that. Rings, trinkets and one-handed weapons are compared with each slot they could go in, and a two-hander with both weapons it replaces.
 
-## Features
+Effective health is the physical damage it takes to kill you, counting armor but not avoidance. Armor reduction comes from the game's own formula against an attacker of your level, as do the enemy miss and crit chances.
 
-Rating Conversion:
-  * Converts combat ratings into percentages.
+## Install
 
-Stat Breakdown:
-  * Breakdown Strength, Agility, Stamina, Intellect and Spirit into base stats.
-  * Supports talents, buffs and racials that give you extra bonuses.
-  * Ex talent: Lunar Guidance - "Increases your spell damage and healing by 8%/16%/25% of your total Intellect."
-  * Ex talent: Heart of the Wild - "Increases your Intellect by 4%/8%/12%/16%/20%. In addition, ......etc"
-  * Ex: +13 Intellect (+234 Mana, +0.18% Spell Crit, +3.9 Dmg)
+Download `Assay-<version>-forever.zip` from Releases and extract both folders, `Assay` and `AssayStatLogic`, into `World of Warcraft\_forever_\Interface\AddOns`. In Satchel, use **Add from GitHub** with `NatAvo/Assay`. Restart the game afterwards.
 
-Stat Summary:
-  * Summarizes all the stats from the item itself, enchants and gems, converts them to base stats and displays the total value and/or difference from your current equipped item.
-  * Ex: Crit Chance - Adds up agility and crit rating from the item, enchant and gem. Converts agility and crit rating to crit chance, and displays the total in a single value.
+Don't run it together with RatingBuster: both would add to the same tooltips.
 
-Item Level and Item ID:
-  * Item Level is obtained from the WoW API, not a calculated value.
-  * Item ID is useful for advanced users.
+## Commands
 
-Supports talents, buffs and racials that modify your stats for all classes.
+- `/assay` opens the options. **Projected stats** controls the lines above. RatingBuster's Stat Summary is still there, but off by default.
+- `/assay check` compares Assay's conversions with what the game reports and prints any difference. Run it after a patch.
 
-Fully customizable, decide what you need to see and what you don't want.
+## Limits
 
+- Procs, "Use:" effects and changes to set bonuses aren't counted.
+- Enchants are ignored on both items by default, as if you'd enchant the new one the same way. Change this under Stat Summary.
+- If the item needs a higher level than yours, conversions for that level are applied to your current totals.
+- Putting on a shield when you have none doesn't show the block chance you'd gain.
+- While the game hides your stats from addons, nothing is shown.
+- The projected lines are in English only.
 
-## Auto fill gems in empty sockets
-1. You can set the default gems for each type of empty socket using "/rb sum gem <red|yellow|blue|meta> <ItemID|Link>" or using the options window.
-2. To specify the gem of your choice, you will need to give RatingBuster the ItemLink or the ItemID of the gem.
-3. ItemLink example: type "/rb sum gem blue " (last char is a space) and link the gem (from your bags, AH, ItemSync or whatever), then press <enter>.
-4. What if you can't link the gem? Well thats what ItemID is for. Find your gem on http://www.wowhead.com/ and look at the URL,
-   for example "http://www.wowhead.com/?item=32193", 32193 is the ItemID for that gem.
-   Go back in wow, type "/rb sum gem red 32193" and press <enter>.
+## Changes from RatingBuster
 
-Note1: If you have "/rb sum ignore gem" on, the auto fill gems won't work.
-Note2: Meta gem conditions and SetBonuses work, so if you don't meet the conditions, StatSummary won't count them.
-Note3: RatingBuster will only auto fill empty sockets, if the item already has some gems on it, it will remain.
-Note4: Empty sockets filled by RatingBuster will keep the "Empty Socket Icon" so you can still easily tell what color socket it is.
-Note5: Gem text filled by RatingBuster will be shown in gray color to differentiate from real gems.
+- Added the projected stats and `/assay check`.
+- Added Forever's rating conversions, such as 14 critical strike rating for 1%.
+- Fixed item lines that weren't recognized, including haste, expertise, spell penetration and all resistances.
+- Attack power and spell damage against one creature type no longer count as general stats.
+- Fixed Shaman crit and dodge from Agility at level 24.
+- Fixed the Stat Summary's "Compare" style, which showed no differences ([issue 307](https://github.com/raethkcj/RatingBuster/issues/307)).
+- Removed support for other versions of the game, and the code that could whisper conversion data to the upstream author.
 
+## Develop
 
-## Supported Addons
+```
+python -m pip install pytest lupa
+python -m pytest tests
+python tools/make_release.py
+```
 
-EquipCompare, EQCompare, tekKompare.
-LinkWrangler, MultiTips, Links.
-AtlasLoot, ItemMagic, Sniff.
+To release, raise `## Version` in both TOC files and commit first.
 
-will work with all bag mods too!
+## License
 
-
-## Options
-
-Type `/rb` or `/ratingbuster` to open the options menu GUI, or add a slash command:
-
-- `help` - Show help message
-- `showItemID` - Show the ItemID in tooltips
-- `showItemLevel` - Show the ItemLevel in tooltips
-- `rating` - Options for Rating display
-	- `showRatings` - Show Rating conversions in tooltips
-	- `detailedConversionText` - Show detailed text for Resilience and Expertise conversions
-	- `defBreakDown` - Convert Defense into Crit Avoidance, Hit Avoidance, Dodge, Parry and Block
-	- `wpnBreakDown` - Convert Weapon Skill into Crit, Hit, Dodge Neglect, Parry Neglect and Block Neglect
-	- `expBreakDown` - Convert Expertise into Dodge Neglect and Parry Neglect
-	- `color` - Changes the color of added text
-		- `pick` - Pick a color
-		- `enableTextColor` - Enable colored text
-- `stat` - Changes the display of base stats
-	- `showStats` - Show base stat conversions in tooltips
-	- `str` - Changes the display of Strength
-		- `showAPFromStr` - Show Attack Power from Strength
-		- `showBlockValueFromStr` - Show Block Value from Strength
-- `agi` - Changes the display of Agility
-	- `showCritFromAgi` - Show Crit chance from Agility
-	- `showDodgeFromAgi` - Show Dodge chance from Agility
-	- `showAPFromAgi` - Show Attack Power from Agility
-	- `showRAPFromAgi` - Show Ranged Attack Power from Agility
-	- `showArmorFromAgi` - Show Armor from Agility
-- `sta` - Changes the display of Stamina
-	- `showHealthFromSta` - Show Health from Stamina
-- `int` - Changes the display of Intellect
-	- `showSpellCritFromInt` - Show Spell Crit chance from Intellect
-	- `showManaFromInt` - Show Mana from Intellect
-	- `showManaRegenFromInt` - Show Mana Regen Intellect
-- `spi` - Changes the display of Spirit
-	- `showManaRegenFromSpi` - Show Mana Regen from Spirit
-	- `showHP5FromSpi` - Show Health Regen from Spirit
-- `sum` - Options for stat summary
-	- `showSum` - Show stat summary in tooltips
-	- `ignore` - Ignore stuff when calculating the stat summary
-		- `sumIgnoreUnused` - Show stat summary only for highest level armor type and items you can use with uncommon quality and up
-		- `sumIgnoreEquipped` - Hide stat summary for equipped items
-		- `sumIgnoreEnchant` - Ignore enchants on items when calculating the stat summary
-		- `sumIgnoreGems` - Ignore gems on items when calculating the stat summary
-- `sumDiffStyle` - Display diff values in the main tooltip or only in compare tooltips
-	values"comp", "main"}
-- `space` - Add a empty line before or after stat summary
-	- `sumBlankLine` - Add a empty line before stat summary
-	- `sumBlankLineAfter` - Add a empty line after stat summary
-- `sumShowIcon` - Show the sigma icon before stat summary
-- `sumShowTitle` - Show the title text before stat summary
-- `showZeroValueStat` - Show zero value stats in summary for consistancy
-- `calcSum` - Calculate the total stats for the item
-- `calcDiff` - Calculate the stat difference for the item and equipped items
-- `sumSortAlpha` - Enable to sort StatSummary alphabetically, disable to sort according to stat type(basic, physical, spell, tank)
-- `sumAvoidWithBlock` - Enable to include block chance in Avoidance summary, Disable for only dodge, parry, miss
-- `basic` - Choose basic stats for summary
-	- `sumHP` - Health <- Health, Stamina
-	- `sumMP` - Mana <- Mana, Intellect
-	- `sumManaRegen` - Mana Regen
-	- `sumManaRegenNotCasting` - Mana Regen while not casting
-	- `sumManaRegenOutOfCombat` - Mana Regen while out of combat
-	- `sumHP5` - Health Regen <- Health Regen
-	- `sumHP5OC` - Health Regen when out of combat <- Spirit
-	- `sumStr` - Strength Summary
-	- `sumAgi` - Agility Summary
-	- `sumSta` - Stamina Summary
-	- `sumInt` - Intellect Summary
-	- `sumSpi` - Spirit Summary
-- `physical` - Choose physical damage stats for summary
-	- `sumAP` - Attack Power <- Attack Power, Strength, Agility
-	- `sumRAP` - Ranged Attack Power <- Ranged Attack Power, Intellect, Attack Power, Strength, Agility
-	- `sumFAP` - Feral Attack Power <- Feral Attack Power, Attack Power, Strength, Agility
-	- `sumHit` - Hit Chance <- Hit Rating, Weapon Skill Rating
-	- `sumHitRating` - Hit Rating Summary
-	- `sumCrit` - Crit Chance <- Crit Rating, Agility, Weapon Skill Rating
-	- `sumCritRating` - Crit Rating Summary
-	- `sumHaste` - Haste <- Haste Rating
-	- `sumHasteRating` - Haste Rating Summary
-	- `sumDodgeNeglect` - Dodge Neglect <- Expertise, Weapon Skill Rating
-	- `sumParryNeglect` - Parry Neglect <- Expertise, Weapon Skill Rating
-	- `sumBlockNeglect` - Block Neglect <- Weapon Skill Rating
-	- `sumWeaponSkill` - Weapon Skill <- Weapon Skill Rating
-	- `sumExpertise` - Expertise <- Expertise Rating
-	- `sumWeaponMaxDamage` - Weapon Max Damage Summary
-		- `weapondps` - Weapon DPS Summary
-		- `sumIgnoreArmor` - Ignore Armor Summary
-- `spell` - Choose spell damage and healing stats for summary
-	- `sumSpellDmg` - Spell Damage <- Spell Damage, Intellect, Spirit, Stamina
-	- `sumHolyDmg` - Holy Spell Damage <- Holy Spell Damage, Spell Damage, Intellect, Spirit
-	- `sumArcaneDmg` - Arcane Spell Damage <- Arcane Spell Damage, Spell Damage, Intellect
-	- `sumFireDmg` - Fire Spell Damage <- Fire Spell Damage, Spell Damage, Intellect, Stamina
-	- `sumNatureDmg` - Nature Spell Damage <- Nature Spell Damage, Spell Damage, Intellect
-	- `sumFrostDmg` - Frost Spell Damage <- Frost Spell Damage, Spell Damage, Intellect
-	- `sumShadowDmg` - Shadow Spell Damage <- Shadow Spell Damage, Spell Damage, Intellect, Spirit, Stamina
-	- `sumHealing` - Healing <- Healing, Intellect, Spirit, Agility, Strength
-	- `sumSpellHit` - Spell Hit Chance <- Spell Hit Rating
-	- `sumSpellHitRating` - Spell Hit Rating Summary
-	- `sumSpellCrit` - Spell Crit Chance <- Spell Crit Rating, Intellect
-	- `sumSpellCritRating` - Spell Crit Rating Summary
-	- `sumSpellHaste` - Spell Haste <- Spell Haste Rating
-	- `sumSpellHasteRating` - Spell Haste Rating Summary
-	- `sumPenetration` - Spell Penetration Summary
-- `tank` - Choose tank stats for summary
-	- `sumArmor` - Armor <- Armor from items, Armor from bonuses, Agility, Intellect
-	- `sumDefense` - Defense <- Defense Rating
-	- `sumDodge` - Dodge Chance <- Dodge Rating, Agility, Defense Rating
-	- `sumDodgeRating` - Dodge Rating Summary
-	- `sumParry` - Parry Chance <- Parry Rating, Defense Rating
-	- `sumParryRating` - Parry Rating Summary
-	- `sumBlock` - Block Chance <- Block Rating, Defense Rating
-	- `sumBlockRating` - Block Rating Summary
-	- `sumBlockValue` - Block Value <- Block Value, Strength
-	- `sumHitAvoid` - Hit Avoidance <- Defense Rating
-	- `sumCritAvoid` - Crit Avoidance <- Defense Rating, Resilience
-	- `sumResilience` - Resilience Summary
-	- `sumArcaneResist` - Arcane Resistance Summary
-	- `sumFireResist` - Fire Resistance Summary
-	- `sumNatureResist` - Nature Resistance Summary
-	- `sumFrostResist` - Frost Resistance Summary
-	- `sumShadowResist` - Shadow Resistance Summary
-	- `sumAvoidance` - Avoidance <- Dodge, Parry, MobMiss, Block(Optional)
-- `gem` - Auto fill empty gem slots
-	- `sumGemRed` - ItemID or Link of the gem you would like to auto fill
-	- `sumGemYellow` - ItemID or Link of the gem you would like to auto fill
-	- `sumGemBlue` - ItemID or Link of the gem you would like to auto fill
-	- `sumGemMeta` - ItemID or Link of the gem you would like to auto fill
+GNU GPL v2, as RatingBuster; see `LICENSE.txt`. The libraries in `libs` have their own licenses (Ace3's is in `libs/Ace3-LICENSE.txt`).

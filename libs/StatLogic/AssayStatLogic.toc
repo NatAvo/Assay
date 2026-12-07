@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: Assay StatLogic
+## IconTexture: Interface\AddOns\Assay\images\icon_64.png
+## Author: Whitetooth, raethkcj
+## Version: 0.1.0
+## X-License: GPL v2
+## Group: Assay
+
+libs\LibStub\LibStub.lua
+libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+
+libs\UTF8\utf8data.lua
+libs\UTF8\utf8.lua
+
+Init.lua
+Stats.lua
+
+locales\GlobalPatterns.lua
+locales\[TextLocale]\[Game].lua
+
+StatLogic.lua
+[Game]Logic.lua
+GlobalLogic.lua

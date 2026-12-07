@@ -1,3 +1,4 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local addonName, addon = ...
 local StatLogic = LibStub(addonName)
 local locale = GetLocale()
@@ -416,11 +417,45 @@ local tooltipItemStat = {
 	["TOOLTIP_ITEM_STAT_SPELL_HEALING_DECREASE_DAMAGE_DECREASE"] = { {StatLogic.Stats.HealingPower}, {StatLogic.Stats.SpellDamage}, reduction = true },
 }
 
+-- Turns one of the client's format strings into the form GetStatGroupValues looks up:
+-- no "Equip:", every number (with its sign) replaced by %s, and no escaped percent signs
+local function normalizeItemStat(pattern)
+	if pattern:sub(1, #ITEM_SPELL_TRIGGER_ONEQUIP) == ITEM_SPELL_TRIGGER_ONEQUIP then
+		pattern = pattern:sub(#ITEM_SPELL_TRIGGER_ONEQUIP + 1)
+	end
+	local signed = pattern:find("%-%%%d?%$?[%d.]*[dsf]") and true or false
+	pattern = pattern:gsub("[+-]?%%%d?%$?[%d.]*[dsf]", "%%s"):gsub("%%%%", "%%"):trim():gsub("%.$", "")
+	return pattern, signed
+end
+
+-- One number goes up and the other down, which an entry can't express
+local mixedItemStat = {
+	["TOOLTIP_ITEM_STAT_SPELL_HEALING_INCREASE_DAMAGE_DECREASE"] = true,
+	["TOOLTIP_ITEM_STAT_SPELL_HEALING_DECREASE_DAMAGE_INCREASE"] = true,
+}
+tooltipItemStat["TOOLTIP_ITEM_STAT_SPELL_RESISTANCE_ALL_SCHOOLS_DECREASE"] = {
+	tooltipItemStat["TOOLTIP_ITEM_STAT_SPELL_RESISTANCE_ALL_SCHOOLS_INCREASE"][1], reduction = true
+}
+
 for patternKey, stats in pairs(tooltipItemStat) do
 	local pattern = _G[patternKey]
-	if pattern then
-		pattern = pattern:gsub(ITEM_SPELL_TRIGGER_ONEQUIP, "")
-		L[unescape(pattern)] = stats
+	if pattern and not mixedItemStat[patternKey] then
+		local key, signed = normalizeItemStat(pattern)
+		if patternKey:find("_VS_") then
+			-- Attack power or spell damage against one creature type isn't general attack power or spell damage
+			stats = { false }
+		elseif signed then
+			-- "-5" already carries its sign
+			stats.reduction = nil
+		end
+		-- The 5 in "per 5 sec" is looked up as a number too, but isn't a stat
+		local literals
+		key, literals = key:gsub("%d+", "%%s")
+		if literals > 0 and key:find("%%s.*%%s") then
+			local five, value = pattern:find("5"), pattern:find("%%")
+			table.insert(stats, five < value and 1 or 2, false)
+		end
+		L[key] = stats
 	end
 end
 

@@ -1,3 +1,4 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local addonName, addon = ...
 
 ---@class StatLogic
@@ -6,7 +7,7 @@ local StatLogic = LibStub(addonName)
 
 -- Tooltip with syntactic sugar
 ---@class StatLogicTooltip : ClassicGameTooltip
-local tip = CreateFrame("GameTooltip", "StatLogicTooltip", nil, "GameTooltipTemplate") --[[@as GameTooltip]]
+local tip = CreateFrame("GameTooltip", "AssayStatLogicTooltip", nil, "GameTooltipTemplate") --[[@as GameTooltip]]
 tip:SetOwner(WorldFrame, "ANCHOR_NONE")
 
 do
@@ -1352,7 +1353,7 @@ addon.StatModValidators = {
 	},
 	option = {
 		validate = function(case)
-			return RatingBuster.db.profile[case.option]
+			return Assay.db.profile[case.option]
 		end,
 		events = {},
 	},
@@ -1470,8 +1471,8 @@ function StatLogic:InvalidateEvent(event, unit)
 		-- Since stats added by weaon subclass StatMods are inserted
 		-- directly into the cached sum, we need to wipe the item sum cache
 		wipe(cache)
-		if RatingBuster then
-			RatingBuster:ClearCache()
+		if Assay then
+			Assay:ClearCache()
 		end
 	end
 	if StatPoolInvalidators[key] then
@@ -2063,7 +2064,7 @@ do
 	end
 end
 
-local gemTooltip = CreateFrame("GameTooltip", "StatLogicGemTooltip", nil, "GameTooltipTemplate") --[[@as GameTooltip]]
+local gemTooltip = CreateFrame("GameTooltip", "AssayStatLogicGemTooltip", nil, "GameTooltipTemplate") --[[@as GameTooltip]]
 gemTooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
 
 ---@param item string|number itemLink or itemID of a gem
@@ -2107,7 +2108,7 @@ function StatLogic:GetGemID(item)
 	if gem1Link then
 		gemTooltip:ClearLines()
 		gemTooltip:SetHyperlink(itemLink);
-		return itemID, StatLogicGemTooltipTextLeft4:GetText()
+		return itemID, AssayStatLogicGemTooltipTextLeft4:GetText()
 	end
 end
 
@@ -2160,6 +2161,9 @@ do
 	local large_sep = LARGE_NUMBER_SEPERATOR:gsub("[-.]", "%%%1")
 	local dec_sep = DECIMAL_SEPERATOR:gsub("[-.]", "%%%1")
 	local numberPattern = "([+-]?[%d." .. large_sep .. dec_sep .. "]+%f[%D])()"
+
+	local shieldBlockText = SHIELD_BLOCK_TEMPLATE:utf8lower()
+	local shieldBlockStats = { { StatLogic.Stats.BlockValue } }
 
 	---@alias StatGroup Stat[] | false
 
@@ -2379,6 +2383,10 @@ do
 				-- Lookup exact sanitized string in StatIDLookup
 				---@type SubstitutionEntry
 				local statList = addon.StatIDLookup[statText]
+				if addon.flatRatings and statText == shieldBlockText and not text:find("^[+-]") then
+					-- On Forever, "40 Block" is a shield's block value but "+5 Block" is block rating
+					statList = shieldBlockStats
+				end
 				if statList then
 					found = true
 					log(rawText, "Success", "Substitution")
@@ -2822,169 +2830,17 @@ function addon.conversionFallback(classTable, conversionFunc)
 	end })
 end
 
--- Telemetry for agi/int conversions. Only used for new game versions while data is missing.
-local regions = {
-	[1]  = true, -- NA
-	[72] = true, -- PTR
-	[90] = true, -- Beta
-}
-
-if regions[GetCurrentRegion()] and GetLocale() == "enUS" then
-	local commsVersion = 1
-	local prefix = addonName .. commsVersion
-	local codec = LibStub("LibDeflate"):CreateCodec("\000", "\255", "")
-
-	local function InitializeComms()
-		local target
-		if GetNormalizedRealmName() == "Whitemane" and UnitFactionGroup("player") == "Horde" and addon.tocversion >= 50000 then
-			target = "Pinstripe"
+EventRegistry:RegisterFrameEventAndCallback("PLAYER_LOGIN", function(handle)
+	-- Annoying workaround for stats from ItemEffects
+	-- not existing the first time you see an item's tooltip
+	C_Timer.After(0, function()
+		for i = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
+			local link = GetInventoryItemLink("player", i)
+			if link then
+				StatLogic:GetSum(link)
+			end
 		end
-
-		--@debug@
-		target = UnitName("player")
-		--@end-debug@
-
-		if target then
-			-- Hide system message spam if offline
-			local filter = ERR_CHAT_PLAYER_NOT_FOUND_S:format(target)
-			local failure = false
-			ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, message, ...)
-				if message == filter then
-					failure = true
-					return true
-				else
-					return false, message, ...
-				end
-			end)
-
-			local sending = false
-			local function cleanUp()
-				-- Wait to see if whispers failed to send
-				C_Timer.After(2, function()
-					if not failure then
-						for expansion in pairs(RatingBuster.conversion_data.global) do
-							RatingBuster.conversion_data.global[expansion] = nil
-						end
-					end
-					sending = false
-				end)
-			end
-
-			-- Send
-			local function SendStoredData()
-				if failure or sending or UnitName("player") == target then return end
-				local data = RatingBuster.conversion_data.global
-				if data and next(data) then
-					sending = true
-					local serialized = LibStub("LibSerialize"):Serialize(data)
-					local encoded = codec and codec:Encode(serialized) or ""
-					LibStub("AceComm-3.0"):SendCommMessage(prefix, encoded, "WHISPER", target, "BULK", cleanUp, true)
-				end
-			end
-
-			-- Store
-			local store = CreateFrame("Frame")
-			store:RegisterEvent("PLAYER_LEVEL_UP")
-
-			local function storeConversionValues()
-				local level = UnitLevel("player")
-				local expansion = RatingBuster.conversion_data.global[LE_EXPANSION_LEVEL_CURRENT]
-				local rounding = 10 ^ 4
-				if addon.tocversion >= 40000 then
-					rounding = 10 ^ 8
-				end
-				if not rawget(addon.CritPerAgi[addon.class], level) and addon.CritPerAgi[addon.class] ~= addon.zero then
-					local critPerAgi = floor(StatLogic:GetCritPerAgi() * rounding + 0.5) / rounding
-					expansion.CritPerAgi[addon.class][level] = critPerAgi
-				end
-				if not rawget(addon.DodgePerAgi[addon.class], level) and addon.DodgePerAgi[addon.class] ~= addon.zero then
-					local dodgePerAgi = floor(StatLogic:GetDodgePerAgi() * rounding + 0.5) / rounding
-					expansion.DodgePerAgi[addon.class][level] = dodgePerAgi
-				end
-				if not rawget(addon.SpellCritPerInt[addon.class], level) and addon.SpellCritPerInt[addon.class] ~= addon.zero then
-					local spellCritPerInt = floor(StatLogic:GetSpellCritPerInt() * rounding + 0.5) / rounding
-					expansion.SpellCritPerInt[addon.class][level] = spellCritPerInt
-				end
-				if addon.tocversion >= 50000 and not rawget(addon.ParryPerStr[addon.class], level) and addon.ParryPerStr[addon.class] ~= addon.zero then
-					local parryPerStr = floor(StatLogic:GetParryPerStr() * rounding + 0.5) / rounding
-					expansion.ParryPerStr[addon.class][level] = parryPerStr
-				end
-				SendStoredData()
-			end
-
-			store:SetScript("OnEvent", function()
-				if StatLogic:TalentCacheExists() and RatingBuster.conversion_data then
-					C_Timer.After(2, storeConversionValues)
-				else
-					C_Timer.After(2, function()
-						store:GetScript("OnEvent")("PLAYER_LEVEL_UP")
-					end)
-				end
-			end)
-			store:GetScript("OnEvent")("PLAYER_LEVEL_UP")
-		end
-	end
-
-	EventRegistry:RegisterFrameEventAndCallback("PLAYER_LOGIN", function(handle)
-		-- Annoying workaround for stats from ItemEffects
-		-- not existing the first time you see an item's tooltip
-		C_Timer.After(0, function()
-			for i = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
-				local link = GetInventoryItemLink("player", i)
-				if link then
-					StatLogic:GetSum(link)
-				end
-			end
-			C_Timer.After(0, InitializeComms)
-		end)
-
-		EventRegistry:UnregisterFrameEvent("PLAYER_LOGIN", handle)
 	end)
 
-	-- Receive
-	--@debug@
-	local receive = {}
-	function receive:OnCommReceived(_, message)
-		local decoded = codec and codec:Decode(message)
-		if not decoded then return end
-		local success, data = LibStub("LibSerialize"):Deserialize(decoded)
-		if not success then return end
-		local count = 0
-		for expansion, conversions in pairs(data) do
-			for conversion, classes in pairs(conversions) do
-				for class, levels in pairs(classes) do
-					for level, value in pairs(levels) do
-						local current = addon[conversion][class][level]
-						if expansion ~= LE_EXPANSION_LEVEL_CURRENT or not current then
-							local valid = true
-							for i = level - 1, 1, -1 do
-								local lesserValue = addon[conversion][class][i]
-								if lesserValue then
-									if value > lesserValue then
-										valid = false
-									end
-									break
-								end
-							end
-							if valid then
-								local old = RatingBuster.conversion_data.global[expansion][conversion][class][level]
-								if old and value ~= old then
-									print(("[%d][%s][%s][%d] from %.4f to %.4f"):format(expansion, conversion, class, level, old, value))
-								end
-								RatingBuster.conversion_data.global[expansion][conversion][class][level] = value
-								if not old then
-									count = count + 1
-								end
-							end
-						end
-					end
-				end
-			end
-		end
-		if count > 0 then
-			print("StatLogic: Received", count, "new conversions!")
-		end
-	end
-	LibStub("AceComm-3.0").RegisterComm(receive, prefix)
-	--@end-debug@
-end
+	EventRegistry:UnregisterFrameEvent("PLAYER_LOGIN", handle)
+end)

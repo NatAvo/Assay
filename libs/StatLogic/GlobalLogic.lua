@@ -1,3 +1,4 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local addonName, addon = ...
 ---@class StatLogic
 local StatLogic = LibStub(addonName)
@@ -32,6 +33,9 @@ setmetatable(PvpScalars, { __index = RatingScalars })
 ---@param level number
 ---@return number
 function addon.GetRatingScalar(stat, level)
+	if addon.flatRatings then
+		return 1
+	end
 	if stat == StatLogic.Stats.ResilienceRating or stat == StatLogic.Stats.PvpPowerRating then
 		return PvpScalars[level]
 	else

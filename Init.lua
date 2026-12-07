@@ -1,17 +1,13 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local _, addon = ...
 
 --------------------
 -- AceAddon Setup --
 --------------------
 ---@class RatingBuster: AceAddon, AceConsole-3.0, AceEvent-3.0, AceBucket-3.0
-RatingBuster = LibStub("AceAddon-3.0"):NewAddon("RatingBuster", "AceConsole-3.0", "AceEvent-3.0", "AceBucket-3.0")
-RatingBuster.title = "Rating Buster"
---[===[@non-debug@
-RatingBuster.version = "@project-version@"
---@end-non-debug@]===]
---@debug@
-RatingBuster.version = "(development)"
---@end-debug@
+Assay = LibStub("AceAddon-3.0"):NewAddon("Assay", "AceConsole-3.0", "AceEvent-3.0", "AceBucket-3.0")
+Assay.title = "Assay"
+Assay.version = C_AddOns.GetAddOnMetadata("Assay", "Version") or "(development)"
 
 addon.tocversion = select(4, GetBuildInfo())
 addon.class = select(2, UnitClass("player"))

@@ -1,4 +1,7 @@
+-- Modified for Assay (a Forever-only fork of RatingBuster), December 2026. See git history for changes.
 local addonName, addon = ...
+-- Kept under its upstream name so upstream fixes still merge cleanly
+local RatingBuster = Assay
 
 --[[
 Name: RatingBuster
@@ -9,8 +12,8 @@ Description: Converts combat ratings in tooltips into normal percentages.
 ---------------
 -- Libraries --
 ---------------
-local StatLogic = LibStub("StatLogic")
-local L = LibStub("AceLocale-3.0"):GetLocale("RatingBuster")
+local StatLogic = LibStub("AssayStatLogic")
+local L = LibStub("AceLocale-3.0"):GetLocale("Assay")
 local S = setmetatable(addon.S, { __index = L })
 ---@cast L RatingBusterLocale
 
@@ -208,7 +211,7 @@ local options = {
 			desc = L["Show this help message"],
 			order = 1,
 			func = function()
-				LibStub("AceConfigCmd-3.0").HandleCommand(RatingBuster, "rb", addonNameWithVersion, "")
+				LibStub("AceConfigCmd-3.0").HandleCommand(RatingBuster, "assay", addonNameWithVersion, "")
 			end,
 			dialogHidden = true,
 		},
@@ -222,6 +225,16 @@ local options = {
 			end,
 			dialogHidden = true,
 		},
+		check = {
+			type = "execute",
+			name = "Check conversions",
+			desc = "Compare Assay's stat conversions with the game's own numbers and print any difference in chat",
+			order = 2,
+			func = function()
+				addon.Projection:Check()
+			end,
+		},
+		projection = addon.Projection:GetOptions(getOption, setOption),
 		pp = {
 			type = "execute",
 			name = "Performance Profile",
@@ -1388,11 +1401,12 @@ local globalDefaults = {
 	textColor = CreateColor(1.0, 0.996, 0.545),
 	enableReforgeUI = true,
 
-	showSum = true,
+	-- The projection replaces the summary by default
+	showSum = false,
 	calcSum = true,
 	calcDiff = true,
 	sumDiffStyle = "main",
-	hideBlizzardComparisons = true,
+	hideBlizzardComparisons = false,
 	showItemID = false,
 	showItemLevel = false,
 	sumShowIcon = true,
@@ -1725,6 +1739,8 @@ function addon.GetDefaults(specGroup)
 	for key, value in pairs(classDefaults[addon.class]) do
 		defaults.profile[key] = value
 	end
+
+	addon.Projection:AddDefaults(defaults.profile, addon.class, role == Role.Tank or role == Role.Physical, role == Role.Caster)
 
 	return defaults
 end
@@ -2101,6 +2117,7 @@ PLAYER_LOGIN - Most information about the game world should now be available to 
 -- OnInitialize(name) called at ADDON_LOADED
 function RatingBuster:ClearCache()
 	wipe(cache)
+	addon.Projection:ClearCache()
 	StatLogic:ClearCache()
 end
 
@@ -2113,7 +2130,7 @@ function RatingBuster:InitializeDatabase()
 	local specGroup = GetActiveSpecGroup()
 	local defaults = addon.GetDefaults(specGroup)
 	local profileName = UnitClass("player")
-	RatingBuster.db = LibStub("AceDB-3.0"):New("RatingBusterDB", defaults, profileName)
+	RatingBuster.db = LibStub("AceDB-3.0"):New("AssayDB", defaults, profileName)
 
 	RatingBuster.db.RegisterCallback(RatingBuster, "OnProfileChanged", function()
 		if LibStub("AceConfigDialog-3.0").OpenFrames[addonNameWithVersion] then
@@ -2143,7 +2160,7 @@ function RatingBuster:InitializeDatabase()
 	local LibDualSpec = LibStub('LibDualSpec-1.0', true)
 
 	if LibDualSpec then
-		LibDualSpec:EnhanceDatabase(RatingBuster.db, "RatingBusterDB")
+		LibDualSpec:EnhanceDatabase(RatingBuster.db, "AssayDB")
 		LibDualSpec:EnhanceOptions(options.args.profiles, RatingBuster.db)
 	end
 
@@ -2189,8 +2206,8 @@ function RatingBuster:TRAIT_NODE_CHANGED()
 	self:ClearCache()
 end
 
-SLASH_RATINGBUSTER1, SLASH_RATINGBUSTER2 = "/ratingbuster", "/rb"
-function SlashCmdList.RATINGBUSTER(input)
+SLASH_ASSAY1 = "/assay"
+function SlashCmdList.ASSAY(input)
   if not input or input:trim() == "" then
 		if not LibStub("AceConfigDialog-3.0").OpenFrames[addonNameWithVersion] then
 			LibStub("AceConfigDialog-3.0"):Open(addonNameWithVersion)
@@ -2198,7 +2215,7 @@ function SlashCmdList.RATINGBUSTER(input)
 			LibStub("AceConfigDialog-3.0"):Close(addonNameWithVersion)
 		end
   else
-    LibStub("AceConfigCmd-3.0").HandleCommand(RatingBuster, "rb", addonNameWithVersion, input)
+    LibStub("AceConfigCmd-3.0").HandleCommand(RatingBuster, "assay", addonNameWithVersion, input)
   end
 end
 
@@ -2465,6 +2482,9 @@ function RatingBuster.ProcessTooltip(tooltip)
 	if db.global.showSum then
 		RatingBuster:StatSummary(tooltip, lines, link, statModContext)
 	end
+
+	-- Projected character stats
+	addon.Projection:AddToTooltip(tooltip, lines, link, statModContext)
 
 	-- Repaint tooltip
 	if not addon.NewTooltipSystem then
@@ -4443,7 +4463,7 @@ local function WriteSummary(tooltip, lines, output)
 
 	local headerIcon
 	if db.global.sumShowIcon then
-		headerIcon = "|TInterface\\AddOns\\RatingBuster\\images\\Sigma:0|t "
+		headerIcon = "|TInterface\\AddOns\\Assay\\images\\Sigma:0|t "
 	end
 
 	local headerText
@@ -4592,6 +4612,11 @@ local function IsValidSlotAndType(tooltip)
 	return true
 end
 
+-- Shared with Projection.lua
+addon.AddLine = AddLine
+addon.IsValidSlotAndType = IsValidSlotAndType
+addon.summaryFunc = summaryFunc
+
 function RatingBuster:StatSummary(tooltip, lines, link, statModContext)
 	-- Hide stat summary for equipped items
 	if db.global.sumIgnoreEquipped and C_Item.IsEquippedItem(link) then return end
@@ -4719,7 +4744,7 @@ function RatingBuster:StatSummary(tooltip, lines, link, statModContext)
 	if db.global.calcDiff then
 		if db.global.sumDiffStyle == "comp" then
 			if tooltipLevel > 0 then
-				statData.diff1 = select(tooltipLevel, StatLogic:GetDiff(mainTooltip, db.global.sumIgnoreEnchant, gems))
+				statData.diff1 = select(tooltipLevel, StatLogic:GetDiff(GetTooltipItem(mainTooltip), db.global.sumIgnoreEnchant, gems))
 			end
 		else
 			statData.diff1, statData.diff2 = StatLogic:GetDiff(link, db.global.sumIgnoreEnchant, gems)
