@@ -248,6 +248,7 @@ local options = {
 			end,
 		},
 		projection = addon.Projection:GetOptions(getOption, setOption),
+		preset = addon.Projection:GetPresetOption(true),
 		pp = {
 			type = "execute",
 			name = "Performance Profile",
@@ -1771,6 +1772,7 @@ do
 	}
 
 	function addon.MigrateOptions(db)
+		addon.Projection:MigrateOptions(db.profile)
 		for old, newOptions in pairs(migrationOptions) do
 			if db.profile[old] ~= nil then
 				for _, new in ipairs(newOptions) do

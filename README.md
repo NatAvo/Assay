@@ -14,7 +14,7 @@ Melee crit             10.00% -> 10.10% (+0.10%)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.2.0 passes its tests against a simulated client but hasn't been checked in the game yet.
+**Status:** 0.3.0 passes its tests against a simulated client but hasn't been checked in the game yet.
 
 ## What it shows
 
@@ -22,9 +22,23 @@ Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by W
 - **Melee, ranged and spells:** attack power, spell damage, healing, crit, hit and haste
 - **Mana:** mana and mana regeneration
 
-Only stats that would change are listed. Which groups appear depends on your class and talents, and you can change that. Rings, trinkets and one-handed weapons are compared with each slot they could go in, and a two-hander with both weapons it replaces.
+Only stats that would change are listed. Rings, trinkets and one-handed weapons are compared with each slot they could go in, and a two-hander with both weapons it replaces.
 
 Effective health is the physical damage it takes to kill you, counting armor but not avoidance. Armor reduction comes from the game's own formula against an attacker of your level, as do the enemy miss and crit chances.
+
+## Presets
+
+A preset decides which stats are listed. Switch in the options under **Projected stats**, or with a command, which also works in a macro:
+
+| Command | Shows |
+| --- | --- |
+| `/assay preset auto` | What suits your class and talents (the default) |
+| `/assay preset tank` | All survival stats, attack power and melee hit |
+| `/assay preset healer` | Health, healing, spell crit, spell haste, mana and mana regeneration |
+| `/assay preset physical` | Health, attack power, crit, hit and haste: ranged for hunters, melee for everyone else |
+| `/assay preset magical` | Health, spell damage, spell crit, hit and haste, mana and mana regeneration while casting |
+
+You can turn each stat on or off in any preset. Each preset remembers your changes, and **Reset this preset** undoes them. Presets don't affect the Stat Summary or the notes added to an item's own stat lines, which have their own options.
 
 ## Install
 
@@ -35,6 +49,7 @@ Don't run it together with RatingBuster: both would add to the same tooltips.
 ## Commands
 
 - `/assay` opens the options. **Projected stats** controls the lines above. RatingBuster's Stat Summary is still there, but off by default.
+- `/assay preset` followed by a preset's name switches to it.
 - `/assay check` compares Assay's conversions with what the game reports and prints any difference. Run it after a patch.
 
 - `/assay report` helps you report a problem or suggest something.
@@ -43,7 +58,7 @@ Don't run it together with RatingBuster: both would add to the same tooltips.
 
 If an item's numbers look wrong, hover over it, then type `/assay report` or use **Report a problem** in the options. Describe what happened, copy the link and paste it into your browser. It opens a new GitHub issue that's already filled in, for you to check and submit. You need a GitHub account.
 
-Addons can't use the internet, so nothing is sent until you submit that page. A problem report includes the versions of Assay and the game, your language, level, race and class, a few other tooltip addons if you use them, the last item you looked at and what it would replace, what Assay showed, the conversion check, and any errors Assay had. The window shows all of it. It leaves out your character's name and realm, and who crafted an item. A suggestion includes only what you write.
+Addons can't use the internet, so nothing is sent until you submit that page. A problem report includes the versions of Assay and the game, your language, level, race and class, the preset you're using, a few other tooltip addons if you use them, the last item you looked at and what it would replace, what Assay showed, the conversion check, and any errors Assay had. The window shows all of it. It leaves out your character's name and realm, and who crafted an item. A suggestion includes only what you write.
 
 ## Limits
 
@@ -56,7 +71,7 @@ Addons can't use the internet, so nothing is sent until you submit that page. A 
 
 ## Changes from RatingBuster
 
-- Added the projected stats, `/assay check` and `/assay report`.
+- Added the projected stats and their presets, `/assay check` and `/assay report`.
 - Added Forever's rating conversions, such as 14 critical strike rating for 1%.
 - Fixed item lines that weren't recognized, including haste, expertise, spell penetration and all resistances.
 - Attack power and spell damage against one creature type no longer count as general stats.

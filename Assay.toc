@@ -2,7 +2,7 @@
 ## Title: Assay
 ## IconTexture: Interface\AddOns\Assay\images\icon_64.png
 ## Notes: Shows what equipping an item does to your dodge, crit, health and other character stats
-## Version: 0.2.0
+## Version: 0.3.0
 ## Author: NatAvo (based on RatingBuster by Whitetooth and raethkcj)
 ## SavedVariables: AssayDB
 ## Dependencies: AssayStatLogic

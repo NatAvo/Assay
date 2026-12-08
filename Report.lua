@@ -94,6 +94,7 @@ function Report:GetDetails()
 	local lines = {
 		("Assay %s, game %s.%s, %s"):format(Assay.version, version, build, GetLocale()),
 		("Level %d %s %s"):format(UnitLevel("player"), addon.race, addon.class),
+		"Preset: " .. addon.Projection:GetPresetName(),
 	}
 
 	local others = {}
