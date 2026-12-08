@@ -198,6 +198,104 @@ def test_options_are_valid(game):
         end""")
 
 
+EVERYTHING = ("+50 Strength", "+50 Agility", "+50 Stamina", "+50 Intellect", "+50 Spirit", "500 Armor", "+28 Critical Strike",
+              "+20 Hit", "+20 Haste", "Equip: Increased Defense +5.",
+              "Equip: Increases damage and healing done by magical spells and effects by up to 30.")
+SURVIVAL = {"Health", "Armor", "Physical reduction", "Effective health", "Dodge", "Parry", "Block", "Enemy miss chance", "Enemy crit chance"}
+REGEN = {"Mana per 5 sec, casting", "Mana per 5 sec, not casting"}
+PRESETS = {
+    "tank": SURVIVAL | {"Attack power", "Melee hit"},
+    "healer": {"Health", "Healing", "Spell crit", "Spell haste", "Mana"} | REGEN,
+    "physical": {"Health", "Attack power", "Melee crit", "Melee hit", "Melee haste"},
+    "magical": {"Health", "Spell damage", "Spell crit", "Spell hit", "Spell haste", "Mana", "Mana per 5 sec, casting"},
+}
+
+
+def command(game, text):
+    out = []
+    game.g.print = lambda *a: out.append(" ".join(map(str, a)))
+    game.g.SlashCmdList.ASSAY(text)
+    return out
+
+
+def stats(game, link):
+    return {left for left, right in game.hover(link).items() if right}
+
+
+def option(game, *path):
+    """Finds an option as the options window does, and returns functions that read, change and run it."""
+    return game.lua.eval("""function(...)
+        local registry, node = LibStub("AceConfigRegistry-3.0")
+        for name in registry:IterateOptionsTables() do node = registry:GetOptionsTable(name, "dialog", "Test-1") end
+        local info, get, set = { uiType = "dialog", ... }, node.get, node.set
+        for _, key in ipairs(info) do
+            node = node.args[key]
+            get, set = node.get or get, node.set or set
+        end
+        return function() return get(info) end, function(value) set(info, value) end, function() node.func(info) end
+    end""")(*path)
+
+
+def test_presets_swap_and_back():
+    game = Game("PALADIN", 2, mana=3000, block=5.0)
+    ring = game.item("Ring", "INVTYPE_FINGER", *EVERYTHING)
+    automatic = stats(game, ring)
+    for preset, expected in PRESETS.items():
+        assert len(command(game, f"preset {preset}")) == 1
+        # Nothing on the item is certain to change every regeneration or block row
+        optional = REGEN | {"Block"}
+        assert stats(game, ring) - optional == expected - optional, preset
+        assert stats(game, ring) <= expected, preset
+    assert command(game, "preset auto") == ["Assay: now using the Automatic preset."]
+    assert stats(game, ring) == automatic
+
+
+def test_physical_preset_is_ranged_for_hunters():
+    game = Game("HUNTER", 3, mana=3000)
+    command(game, "preset physical")
+    assert stats(game, game.item("Ring", "INVTYPE_FINGER", *EVERYTHING)) == {
+        "Health", "Ranged attack power", "Ranged crit", "Ranged hit", "Ranged haste"}
+
+
+def test_unknown_preset_changes_nothing(game):
+    command(game, "preset tank")
+    command(game, "preset bard")
+    assert game.db.profile.projPreset == "tank"
+
+
+def test_each_preset_keeps_its_own_changes(game):
+    ring = game.item("Ring", "INVTYPE_FINGER", *EVERYTHING)
+    _, choose, _ = option(game, "projection", "preset")
+    get, set_, _ = option(game, "projection", "projSurvival", "dodge")
+    _, _, reset = option(game, "projection", "resetPreset")
+    choose("tank")
+    set_(False)
+    assert "Dodge" not in stats(game, ring)
+    choose("physical")
+    set_(True)
+    assert "Dodge" in stats(game, ring)
+    choose("tank")
+    game.lua.execute("Assay:CHARACTER_POINTS_CHANGED()")  # new talents register new defaults
+    assert game.db.profile.projPreset == "tank" and get() is False
+    reset()
+    assert get() is True and "Dodge" in stats(game, ring)
+    choose("physical")
+    assert get() is True
+
+
+def test_choices_from_before_presets_are_kept(game):
+    game.db.profile.projMelee = False
+    game.Assay.MigrateOptions(game.db)
+    shown = stats(game, game.item("Ring", "INVTYPE_FINGER", *EVERYTHING))
+    assert "Dodge" in shown and "Attack power" not in shown
+    assert game.db.profile.projMelee is None
+
+
+def test_report_names_the_preset(game):
+    command(game, "preset physical")
+    assert "Preset: Physical DPS" in details(game)
+
+
 def test_fork_does_not_claim_upstream_identity():
     for toc in (ROOT / "Assay.toc", ROOT / "libs/StatLogic/AssayStatLogic.toc"):
         text = toc.read_text("utf-8-sig")

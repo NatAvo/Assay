@@ -98,7 +98,8 @@ end
 -- Rows --
 ----------
 ---@class ProjectionRow
----@field group string Option that shows the row
+---@field group string Options group the row is listed in
+---@field key string Name of the row's option. Saved, so don't rename it.
 ---@field label string
 ---@field stat Stat? Stat whose change is added to the live total
 ---@field now fun(): number? Live total; nil hides the row
@@ -111,10 +112,10 @@ end
 ---@field shield boolean? Drops to 0 without a shield
 ---@field mana boolean? Only for characters with mana
 local rows = {
-	{ group = "projSurvival", label = "Health", stat = Stats.Health, now = function() return First(UnitHealthMax("player")) end },
-	{ group = "projSurvival", label = "Armor", stat = Stats.Armor, now = Armor },
+	{ group = "projSurvival", key = "health", label = "Health", stat = Stats.Health, now = function() return First(UnitHealthMax("player")) end },
+	{ group = "projSurvival", key = "armor", label = "Armor", stat = Stats.Armor, now = Armor },
 	{
-		group = "projSurvival", label = "Physical reduction", percent = true,
+		group = "projSurvival", key = "physicalReduction", label = "Physical reduction", percent = true,
 		project = function(change)
 			local armor = Armor()
 			if not armor then return end
@@ -124,7 +125,7 @@ local rows = {
 		end,
 	},
 	{
-		group = "projSurvival", label = "Effective health", relative = true, verdict = "effective health",
+		group = "projSurvival", key = "effectiveHealth", label = "Effective health", relative = true, verdict = "effective health",
 		project = function(change)
 			local health, armor = First(UnitHealthMax("player")), Armor()
 			if not health or not armor then return end
@@ -133,12 +134,12 @@ local rows = {
 			return EffectiveHealth(health, now), EffectiveHealth(health + change(Stats.Health), after)
 		end,
 	},
-	{ group = "projSurvival", label = "Dodge", stat = Stats.Dodge, percent = true, now = function() return First(GetDodgeChance()) end },
+	{ group = "projSurvival", key = "dodge", label = "Dodge", stat = Stats.Dodge, percent = true, now = function() return First(GetDodgeChance()) end },
 	-- A chance of 0 means the skill isn't known, or no shield is equipped
-	{ group = "projSurvival", label = "Parry", stat = Stats.Parry, percent = true, now = function() return PositiveOnly(First(GetParryChance())) end },
-	{ group = "projSurvival", label = "Block", stat = Stats.BlockChance, percent = true, shield = true, now = function() return PositiveOnly(First(GetBlockChance())) end },
+	{ group = "projSurvival", key = "parry", label = "Parry", stat = Stats.Parry, percent = true, now = function() return PositiveOnly(First(GetParryChance())) end },
+	{ group = "projSurvival", key = "block", label = "Block", stat = Stats.BlockChance, percent = true, shield = true, now = function() return PositiveOnly(First(GetBlockChance())) end },
 	{
-		group = "projSurvival", label = "Enemy miss chance", percent = true,
+		group = "projSurvival", key = "enemyMiss", label = "Enemy miss chance", percent = true,
 		project = function(change)
 			local defense = Defense()
 			if not defense then return end
@@ -146,7 +147,7 @@ local rows = {
 		end,
 	},
 	{
-		group = "projSurvival", label = "Enemy crit chance", percent = true, lowerIsBetter = true,
+		group = "projSurvival", key = "enemyCrit", label = "Enemy crit chance", percent = true, lowerIsBetter = true,
 		project = function(change)
 			local defense = Defense()
 			if not defense then return end
@@ -154,25 +155,25 @@ local rows = {
 		end,
 	},
 
-	{ group = "projMelee", label = "Attack power", stat = Stats.AttackPower, verdict = "attack power", now = function() return AttackPower(UnitAttackPower) end },
-	{ group = "projMelee", label = "Melee crit", stat = Stats.MeleeCrit, percent = true, verdict = "crit", now = function() return First(GetCritChance()) end },
-	{ group = "projMelee", label = "Melee hit", stat = Stats.MeleeHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_MELEE), (GetHitModifier())) end },
-	{ group = "projMelee", label = "Melee haste", stat = Stats.MeleeHaste, percent = true, now = function() return First(GetMeleeHaste()) end },
+	{ group = "projMelee", key = "attackPower", label = "Attack power", stat = Stats.AttackPower, verdict = "attack power", now = function() return AttackPower(UnitAttackPower) end },
+	{ group = "projMelee", key = "meleeCrit", label = "Melee crit", stat = Stats.MeleeCrit, percent = true, verdict = "crit", now = function() return First(GetCritChance()) end },
+	{ group = "projMelee", key = "meleeHit", label = "Melee hit", stat = Stats.MeleeHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_MELEE), (GetHitModifier())) end },
+	{ group = "projMelee", key = "meleeHaste", label = "Melee haste", stat = Stats.MeleeHaste, percent = true, now = function() return First(GetMeleeHaste()) end },
 
-	{ group = "projRanged", label = "Ranged attack power", stat = Stats.RangedAttackPower, verdict = "ranged attack power", now = function() return AttackPower(UnitRangedAttackPower) end },
-	{ group = "projRanged", label = "Ranged crit", stat = Stats.RangedCrit, percent = true, verdict = "ranged crit", now = function() return First(GetRangedCritChance()) end },
-	{ group = "projRanged", label = "Ranged hit", stat = Stats.RangedHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_RANGED), (GetRangedHitModifier())) end },
-	{ group = "projRanged", label = "Ranged haste", stat = Stats.RangedHaste, percent = true, now = function() return First(GetRangedHaste()) end },
+	{ group = "projRanged", key = "rangedAttackPower", label = "Ranged attack power", stat = Stats.RangedAttackPower, verdict = "ranged attack power", now = function() return AttackPower(UnitRangedAttackPower) end },
+	{ group = "projRanged", key = "rangedCrit", label = "Ranged crit", stat = Stats.RangedCrit, percent = true, verdict = "ranged crit", now = function() return First(GetRangedCritChance()) end },
+	{ group = "projRanged", key = "rangedHit", label = "Ranged hit", stat = Stats.RangedHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_RANGED), (GetRangedHitModifier())) end },
+	{ group = "projRanged", key = "rangedHaste", label = "Ranged haste", stat = Stats.RangedHaste, percent = true, now = function() return First(GetRangedHaste()) end },
 
-	{ group = "projSpell", label = "Spell damage", stat = Stats.SpellDamage, verdict = "spell damage", now = SpellDamage },
-	{ group = "projSpell", label = "Healing", stat = Stats.HealingPower, verdict = "healing", now = function() return First(GetSpellBonusHealing()) end },
-	{ group = "projSpell", label = "Spell crit", stat = Stats.SpellCrit, percent = true, verdict = "spell crit", now = function() return First(GetSpellCritChance()) end },
-	{ group = "projSpell", label = "Spell hit", stat = Stats.SpellHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_SPELL), (GetSpellHitModifier())) end },
-	{ group = "projSpell", label = "Spell haste", stat = Stats.SpellHaste, percent = true, now = function() return First(UnitSpellHaste("player")) end },
+	{ group = "projSpell", key = "spellDamage", label = "Spell damage", stat = Stats.SpellDamage, verdict = "spell damage", now = SpellDamage },
+	{ group = "projSpell", key = "healing", label = "Healing", stat = Stats.HealingPower, verdict = "healing", now = function() return First(GetSpellBonusHealing()) end },
+	{ group = "projSpell", key = "spellCrit", label = "Spell crit", stat = Stats.SpellCrit, percent = true, verdict = "spell crit", now = function() return First(GetSpellCritChance()) end },
+	{ group = "projSpell", key = "spellHit", label = "Spell hit", stat = Stats.SpellHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_SPELL), (GetSpellHitModifier())) end },
+	{ group = "projSpell", key = "spellHaste", label = "Spell haste", stat = Stats.SpellHaste, percent = true, now = function() return First(UnitSpellHaste("player")) end },
 
-	{ group = "projMana", label = "Mana", stat = Stats.Mana, now = function() return PositiveOnly(First(UnitPowerMax("player", MANA))) end },
-	{ group = "projMana", label = "Mana per 5 sec, casting", stat = Stats.ManaRegen, decimals = 1, mana = true, now = function() return ManaRegen(2) end },
-	{ group = "projMana", label = "Mana per 5 sec, not casting", stat = Stats.ManaRegenNotCasting, decimals = 1, mana = true, now = function() return ManaRegen(1) end },
+	{ group = "projMana", key = "mana", label = "Mana", stat = Stats.Mana, now = function() return PositiveOnly(First(UnitPowerMax("player", MANA))) end },
+	{ group = "projMana", key = "regenCasting", label = "Mana per 5 sec, casting", stat = Stats.ManaRegen, decimals = 1, mana = true, now = function() return ManaRegen(2) end },
+	{ group = "projMana", key = "regenNotCasting", label = "Mana per 5 sec, not casting", stat = Stats.ManaRegenNotCasting, decimals = 1, mana = true, now = function() return ManaRegen(1) end },
 }
 
 -- Every Stat a row needs the change of
@@ -187,12 +188,71 @@ end
 -- Options --
 -------------
 local groups = {
-	{ key = "projSurvival", name = "Survival", desc = "Health, armor, effective health, dodge, parry, block, and enemies' chance to miss or crit you" },
-	{ key = "projMelee", name = "Melee", desc = "Attack power, crit, hit and haste" },
-	{ key = "projRanged", name = "Ranged", desc = "Ranged attack power, crit, hit and haste" },
-	{ key = "projSpell", name = "Spells", desc = "Spell damage, healing, spell crit, hit and haste" },
-	{ key = "projMana", name = "Mana", desc = "Mana and mana regeneration" },
+	{ key = "projSurvival", name = "Survival" },
+	{ key = "projMelee", name = "Melee" },
+	{ key = "projRanged", name = "Ranged" },
+	{ key = "projSpell", name = "Spells" },
+	{ key = "projMana", name = "Mana" },
 }
+
+-- "auto" follows the class and talents. The player can change which rows each preset shows.
+local presetNames = {
+	auto = "Automatic",
+	tank = "Tank",
+	healer = "Healer",
+	physical = "Physical DPS",
+	magical = "Magical DPS",
+}
+local presetOrder = { "auto", "tank", "healer", "physical", "magical" }
+
+local function Set(...)
+	local set = {}
+	for i = 1, select("#", ...) do
+		set[select(i, ...)] = true
+	end
+	return set
+end
+
+local meleeDamage = Set("health", "attackPower", "meleeCrit", "meleeHit", "meleeHaste")
+local rangedDamage = Set("health", "rangedAttackPower", "rangedCrit", "rangedHit", "rangedHaste")
+local presetRows = {
+	tank = Set(
+		"health", "armor", "physicalReduction", "effectiveHealth", "dodge", "parry", "block", "enemyMiss", "enemyCrit",
+		"attackPower", "meleeHit" -- For threat
+	),
+	healer = Set("health", "healing", "spellCrit", "spellHaste", "mana", "regenCasting", "regenNotCasting"),
+	magical = Set("health", "spellDamage", "spellCrit", "spellHit", "spellHaste", "mana", "regenCasting"),
+}
+
+function Projection:GetPresetName()
+	return presetNames[Assay.db.profile.projPreset]
+end
+
+-- Which rows the current preset shows
+---@return { [string]: boolean }
+local function ShownRows(profile)
+	return profile.projRows[profile.projPreset]
+end
+
+---@param dialogHidden boolean? Only for the slash command
+function Projection:GetPresetOption(dialogHidden)
+	return {
+		type = "select",
+		name = "Preset",
+		desc = "Which stats to show: tank, healer, physical, magical, or auto to follow your class and talents",
+		order = 3,
+		dialogHidden = dialogHidden,
+		values = presetNames,
+		sorting = presetOrder,
+		get = function() return Assay.db.profile.projPreset end,
+		set = function(info, value)
+			Assay.db.profile.projPreset = value
+			if info.uiType == "cmd" then
+				print(("Assay: now using the %s preset."):format(presetNames[value]))
+			end
+		end,
+	}
+end
 
 function Projection:GetOptions(get, set)
 	local function disabled()
@@ -214,15 +274,42 @@ function Projection:GetOptions(get, set)
 			width = "full",
 			disabled = disabled,
 		},
+		preset = self:GetPresetOption(),
+		resetPreset = {
+			type = "execute",
+			name = "Reset this preset",
+			desc = "Undo your changes to the stats this preset shows",
+			order = 4,
+			disabled = disabled,
+			func = function()
+				local profile = Assay.db.profile
+				local shown = ShownRows(profile)
+				for key, value in pairs(Assay.db.defaults.profile.projRows[profile.projPreset]) do
+					shown[key] = value
+				end
+			end,
+		},
+		presetHelp = {
+			type = "description",
+			name = "The choices below belong to the selected preset, and each preset keeps its own. You can also switch with /assay preset tank, healer, physical, magical or auto, for example in a macro.",
+			order = 5,
+		},
 	}
+	args.preset.disabled = disabled
 	for i, group in ipairs(groups) do
 		args[group.key] = {
-			type = "toggle",
+			type = "group",
 			name = group.name,
-			desc = group.desc,
+			inline = true,
 			order = 10 + i,
 			disabled = disabled,
+			get = function(info) return ShownRows(Assay.db.profile)[info[#info]] end,
+			set = function(info, value) ShownRows(Assay.db.profile)[info[#info]] = value end,
+			args = {},
 		}
+	end
+	for i, row in ipairs(rows) do
+		args[row.group].args[row.key] = { type = "toggle", name = row.label, order = i }
 	end
 	return {
 		type = "group",
@@ -245,11 +332,36 @@ local spellClasses = { PALADIN = true, SHAMAN = true, DRUID = true, PRIEST = tru
 function Projection:AddDefaults(profile, class, isPhysical, isCaster)
 	profile.showProjection = true
 	profile.projVerdict = true
-	profile.projSurvival = true
-	profile.projMelee = meleeClasses[class] and not isCaster or false
-	profile.projRanged = class == "HUNTER"
-	profile.projSpell = spellClasses[class] and not isPhysical or false
-	profile.projMana = class ~= "WARRIOR" and class ~= "ROGUE"
+	profile.projPreset = "auto"
+
+	local autoGroups = {
+		projSurvival = true,
+		projMelee = meleeClasses[class] and not isCaster,
+		projRanged = class == "HUNTER",
+		projSpell = spellClasses[class] and not isPhysical,
+		projMana = class ~= "WARRIOR" and class ~= "ROGUE",
+	}
+	profile.projRows = { auto = {}, tank = {}, healer = {}, physical = {}, magical = {} }
+	for _, row in ipairs(rows) do
+		profile.projRows.auto[row.key] = autoGroups[row.group] or false
+		for preset, shown in pairs(presetRows) do
+			profile.projRows[preset][row.key] = shown[row.key] or false
+		end
+		local damage = class == "HUNTER" and rangedDamage or meleeDamage
+		profile.projRows.physical[row.key] = damage[row.key] or false
+	end
+end
+
+-- Until 0.2.0 there were no presets, and whole groups were turned on or off
+function Projection:MigrateOptions(profile)
+	for _, row in ipairs(rows) do
+		if profile[row.group] ~= nil then
+			profile.projRows.auto[row.key] = profile[row.group]
+		end
+	end
+	for _, group in ipairs(groups) do
+		profile[group.key] = nil
+	end
 end
 
 -----------------
@@ -345,9 +457,9 @@ end
 -- Values and colors for one comparison, leaving out everything that wouldn't visibly change
 ---@return table[] results
 function Projection:GetResults(comparison, profile)
-	local results = {}
+	local results, shown = {}, ShownRows(profile)
 	for _, row in ipairs(rows) do
-		if profile[row.group] then
+		if shown[row.key] then
 			local now, after = ProjectRow(row, comparison)
 			if now and after then
 				local decimals = row.percent and 2 or row.decimals or 0
