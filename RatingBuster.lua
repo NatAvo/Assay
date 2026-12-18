@@ -1754,7 +1754,7 @@ function addon.GetDefaults(specGroup)
 		defaults.profile[key] = value
 	end
 
-	addon.Projection:AddDefaults(defaults.profile, addon.class, role == Role.Tank or role == Role.Physical, role == Role.Caster)
+	addon.Projection:AddDefaults(defaults.profile, addon.class, role == Role.Tank or role == Role.Physical, role == Role.Caster, role == Role.Tank)
 
 	return defaults
 end
