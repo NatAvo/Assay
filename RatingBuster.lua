@@ -2156,6 +2156,7 @@ function RatingBuster:InitializeDatabase()
 			ReforgingFrame_Update(ReforgingFrame)
 		end
 		addon.MigrateOptions(db)
+		addon.Projection:UpdateMouseoverCast()
 	end)
 
 	RatingBuster.db.RegisterCallback(RatingBuster, "OnProfileCopied", function()

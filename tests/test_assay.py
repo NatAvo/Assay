@@ -472,6 +472,39 @@ def test_report_command_opens_window_once(game):
     assert len(list(made)) == 10
 
 
+def test_mouseover_casting_follows_the_healer_preset():
+    game = Game("PRIEST", 5, mana=3000)
+    cvars = game.world.cvars
+    command(game, "preset healer")
+    assert cvars.enableMouseoverCast == "0"  # off unless asked for
+    _, turn_on, _ = option(game, "projection", "projMouseoverHealer")
+    out = []
+    game.g.print = lambda *a: out.append(" ".join(map(str, a)))
+    turn_on(True)
+    assert cvars.enableMouseoverCast == "1" and out == ["Assay: mouseover casting on."]
+    assert command(game, "preset tank")[-1] == "Assay: mouseover casting off."
+    assert cvars.enableMouseoverCast == "0"
+
+
+def test_mouseover_casting_waits_for_combat_to_end():
+    game = Game("PRIEST", 5, mana=3000)
+    game.db["global"].projMouseoverHealer = True
+    game.world.combat = True
+    assert command(game, "preset healer")[-1] == "Assay: mouseover casting will turn on when combat ends."
+    assert game.world.cvars.enableMouseoverCast == "0"
+    game.world.combat = False
+    game.lua.execute('FireEvent("PLAYER_REGEN_ENABLED")')
+    assert game.world.cvars.enableMouseoverCast == "1"
+
+
+def test_mouseover_casting_follows_profile_changes():
+    game = Game("PRIEST", 5, mana=3000)
+    game.db["global"].projMouseoverHealer = True
+    command(game, "preset healer")
+    game.lua.execute('Assay.db:SetProfile("Other")')
+    assert game.world.cvars.enableMouseoverCast == "0"  # a new profile starts on Automatic
+
+
 def test_readme_tables_are_current():
     result = subprocess.run([sys.executable, str(ROOT / "tools" / "update_readme.py"), "--check"], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr

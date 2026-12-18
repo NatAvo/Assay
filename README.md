@@ -17,7 +17,7 @@ Attack power               581 -> 611 (+30)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0 pass their tests against a simulated client but haven't been checked in the game yet.
+**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, and the mouseover casting option in 0.5.0, pass their tests against a simulated client but haven't been checked in the game yet.
 
 ## What it does
 
@@ -196,6 +196,8 @@ A preset decides which stats are listed. Switch in the options under **Projected
 | `/assay preset healer` | Health, healing, spell crit, spell haste, mana and mana regeneration |
 | `/assay preset physical` | Health, attack power, crit, hit and haste: ranged for hunters, melee for everyone else |
 | `/assay preset magical` | Health, spell damage, spell crit, hit and haste, mana and mana regeneration while casting |
+
+**Mouseover casting with the Healer preset**, under Projected stats, ties the game's own Mouseover Cast setting to your preset. With the Healer preset, spells from your action bars go to the friendly unit under the mouse, whether that's a party or raid frame or a character in the world. With any other preset, they go to your target as usual. The game doesn't allow this setting to change in combat, so a switch made in combat takes effect when it ends. The option is off by default and applies to all your characters. Turning it off leaves the setting as it is.
 
 You can turn each stat on or off in any preset. Each preset remembers your changes, and **Reset this preset** undoes them. Presets also decide which stats the conditional sections show. They don't affect the Stat Summary or the notes added to an item's own stat lines, which have their own options.
 
