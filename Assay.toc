@@ -35,4 +35,5 @@ locales\[TextLocale].lua
 TipHooker.lua
 Report.lua
 Projection.lua
+Threat.lua
 RatingBuster.lua

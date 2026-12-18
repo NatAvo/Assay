@@ -40,6 +40,7 @@ end
 local function First(value)
 	return Sum(value)
 end
+Projection.Sum = Sum
 
 local function Armor()
 	local _, effective = UnitArmor("player")
@@ -166,6 +167,13 @@ local rows = {
 	{ group = "projSpell", key = "spellHit", label = "Spell hit", stat = Stats.SpellHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_SPELL), (GetSpellHitModifier())) end },
 	{ group = "projSpell", key = "spellHaste", label = "Spell haste", stat = Stats.SpellHaste, percent = true, now = function() return First(UnitSpellHaste("player")) end },
 
+	{
+		group = "projThreat", key = "threat", label = "Threat per second", relative = true, verdict = "threat",
+		stats = { Stats.AttackPower, Stats.MeleeHit, Stats.MeleeCrit, Stats.SpellHit, Stats.HolyDamage },
+		value = function(change, changes)
+			return addon.Threat:PerSecond(change, changes and changes.swap or {})
+		end,
+	},
 	{ group = "projMana", key = "mana", label = "Mana", stat = Stats.Mana, now = function() return PositiveOnly(First(UnitPowerMax("player", MANA))) end },
 	{ group = "projMana", key = "regenCasting", label = "Mana per 5 sec, casting", stat = Stats.ManaRegen, decimals = 1, mana = true, now = function() return ManaRegen(2) end },
 	{ group = "projMana", key = "regenNotCasting", label = "Mana per 5 sec, not casting", stat = Stats.ManaRegenNotCasting, decimals = 1, mana = true, now = function() return ManaRegen(1) end },
@@ -176,6 +184,9 @@ local neededStats = { [Stats.Armor] = true, [Stats.Health] = true, [Stats.Defens
 for _, row in ipairs(rows) do
 	if row.stat then
 		neededStats[row.stat] = true
+	end
+	for _, stat in ipairs(row.stats or {}) do
+		neededStats[stat] = true
 	end
 end
 
@@ -188,6 +199,7 @@ local groups = {
 	{ key = "projRanged", name = "Ranged" },
 	{ key = "projSpell", name = "Spells" },
 	{ key = "projMana", name = "Mana" },
+	{ key = "projThreat", name = "Threat" },
 }
 
 -- "auto" follows the class and talents. The player can change which rows each preset shows.
@@ -213,7 +225,7 @@ local rangedDamage = Set("health", "rangedAttackPower", "rangedCrit", "rangedHit
 local presetRows = {
 	tank = Set(
 		"health", "armor", "physicalReduction", "effectiveHealth", "dodge", "parry", "block", "enemyMiss", "enemyCrit",
-		"attackPower", "meleeHit" -- For threat
+		"attackPower", "meleeHit", "threat"
 	),
 	healer = Set("health", "healing", "spellCrit", "spellHaste", "mana", "regenCasting", "regenNotCasting"),
 	magical = Set("health", "spellDamage", "spellCrit", "spellHit", "spellHaste", "mana", "regenCasting"),
@@ -406,7 +418,8 @@ local spellClasses = { PALADIN = true, SHAMAN = true, DRUID = true, PRIEST = tru
 ---@param class string
 ---@param isPhysical boolean The talents are for a tank or physical damage dealer
 ---@param isCaster boolean The talents are for a caster
-function Projection:AddDefaults(profile, class, isPhysical, isCaster)
+---@param isTank boolean The talents are for a tank
+function Projection:AddDefaults(profile, class, isPhysical, isCaster, isTank)
 	profile.showProjection = true
 	profile.projVerdict = true
 	profile.projPreset = "auto"
@@ -420,6 +433,7 @@ function Projection:AddDefaults(profile, class, isPhysical, isCaster)
 		projRanged = class == "HUNTER",
 		projSpell = spellClasses[class] and not isPhysical,
 		projMana = class ~= "WARRIOR" and class ~= "ROGUE",
+		projThreat = isTank,
 	}
 	profile.projRows = { auto = {}, tank = {}, healer = {}, physical = {}, magical = {} }
 	for _, row in ipairs(rows) do
@@ -691,7 +705,7 @@ function Projection:GetComparisons(link, statModContext)
 			end
 		end
 
-		local function Summarize(sum)
+		local function SummarizeStats(sum)
 			local changes = {}
 			for stat in pairs(neededStats) do
 				changes[stat] = addon.summaryFunc[stat](sum, statModContext, sumType, itemLink)
@@ -718,6 +732,23 @@ function Projection:GetComparisons(link, statModContext)
 		for _, stats in ipairs(lost) do
 			base = Combine(base, 1, stats, -1)
 		end
+		-- What the threat estimate needs to know besides stats
+		local mainHand = GetInventoryItemLink("player", INVSLOT_MAINHAND)
+		local swap = {
+			shield = comparison.isShield or IsShield(GetInventoryItemLink("player", INVSLOT_OFFHAND)) and not comparison.replacesShield,
+		}
+		if IsWeapon(itemLink) and select(9, C_Item.GetItemInfo(itemLink)) ~= "INVTYPE_WEAPONOFFHAND" then
+			for _, replaced in ipairs(comparison.replaced) do
+				if mainHand and (replaced == mainHand or replaced == StatLogic:RemoveEnchant(mainHand)) then
+					swap.weaponFrom, swap.weaponTo = mainHand, itemLink
+				end
+			end
+		end
+		local function Summarize(sum)
+			local changes = SummarizeStats(sum)
+			changes.swap = swap
+			return changes
+		end
 		comparison.changes = Summarize(base)
 
 		if not profile.projConditions then
@@ -725,7 +756,7 @@ function Projection:GetComparisons(link, statModContext)
 		end
 		local new = { itemLink }
 		local function Add(label, now, after)
-			table.insert(comparison.sections, { label = label, now = now and Summarize(Combine(now, 1)), after = Summarize(after) })
+			table.insert(comparison.sections, { label = label, now = now and SummarizeStats(Combine(now, 1)), after = Summarize(after) })
 		end
 
 		-- Each item with its own effect active
@@ -800,7 +831,7 @@ local function RowValue(row, changes)
 		return changes and changes[stat] or 0
 	end
 	if row.value then
-		return row.value(change)
+		return row.value(change, changes)
 	end
 	if row.mana and not PositiveOnly(First(UnitPowerMax("player", MANA))) then return end
 	local now = row.now()

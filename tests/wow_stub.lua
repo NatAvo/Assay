@@ -160,9 +160,12 @@ TooltipUtil = { GetDisplayedItem = function(tooltip) return nil, tooltip.link en
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
 C_EventUtils = { IsEventValid = function() return true end }
 C_Secrets = { ShouldAurasBeSecret = function() return World.secret end, ShouldUnitStatsBeSecret = function() return World.secret end }
-C_UnitAuras = { GetBuffDataByIndex = function() end, GetDebuffDataByIndex = function() end }
+World.auras = {}
+C_UnitAuras = { GetBuffDataByIndex = function() end, GetDebuffDataByIndex = function() end, GetPlayerAuraBySpellID = function(id) return World.auras[id] and {} or nil end }
 C_System = { GetFrameStack = function() return {} end }
-C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellInfo = function() end, GetSpellSubtext = function() end }
+C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellInfo = function() end, GetSpellSubtext = function() end, GetSpellDescription = function(id) return World.descriptions[id] or "" end }
+-- Spellbook descriptions, as the client shows them: World.descriptions[id] = "..."
+World.descriptions = {}
 C_Traits = {
 	GetConfigInfo = function() return { treeIDs = { 1 } } end,
 	GetGroupDisplayInfoByTreeID = function() return {} end,
@@ -245,6 +248,10 @@ function GetMeleeHaste() return stat(0) end
 function GetRangedHaste() return stat(0) end
 function UnitSpellHaste() return stat(0) end
 function GetSpellBonusDamage() return stat(P.spellDamage or 100) end
+-- Main hand damage and speed: P.damage = { low, high, speed }
+function UnitDamage() local d = P.damage or { 100, 200, 2.5 } return stat(d[1]), stat(d[2]), 0, 0, 0, 0, stat(1) end
+function UnitAttackSpeed() return stat((P.damage or { 100, 200, 2.5 })[3]), nil end
+function GetShieldBlock() return stat(P.blockValue or 0) end
 function GetSpellBonusHealing() return stat(P.healing or 100) end
 function GetManaRegen() return stat(10), stat(2) end
 -- Not the client's exact curve, only one that rises with armor

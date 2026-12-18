@@ -17,7 +17,7 @@ Attack power               581 -> 611 (+30)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, and the mouseover casting option in 0.5.0, pass their tests against a simulated client but haven't been checked in the game yet.
+**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, and the mouseover casting option and threat estimate in 0.5.0, pass their tests against a simulated client but haven't been checked in the game yet.
 
 ## What it does
 
@@ -35,6 +35,7 @@ The stats it can show:
 - **Melee and ranged:** attack power, crit, hit and haste
 - **Spells:** spell damage, healing, spell crit, hit and haste
 - **Mana:** mana, and mana per 5 seconds while casting and while not casting
+- **Threat:** an estimate of a Warrior's, Bear Form Druid's or Paladin's threat per second
 
 ## How it works
 
@@ -192,7 +193,7 @@ A preset decides which stats are listed. Switch in the options under **Projected
 | Command | Shows |
 | --- | --- |
 | `/assay preset auto` | What suits your class and talents (the default) |
-| `/assay preset tank` | All survival stats, attack power and melee hit |
+| `/assay preset tank` | All survival stats, attack power, melee hit and threat per second |
 | `/assay preset healer` | Health, healing, spell crit, spell haste, mana and mana regeneration |
 | `/assay preset physical` | Health, attack power, crit, hit and haste: ranged for hunters, melee for everyone else |
 | `/assay preset magical` | Health, spell damage, spell crit, hit and haste, mana and mana regeneration while casting |
@@ -200,6 +201,35 @@ A preset decides which stats are listed. Switch in the options under **Projected
 **Mouseover casting with the Healer preset**, under Projected stats, ties the game's own Mouseover Cast setting to your preset. With the Healer preset, spells from your action bars go to the friendly unit under the mouse, whether that's a party or raid frame or a character in the world. With any other preset, they go to your target as usual. The game doesn't allow this setting to change in combat, so a switch made in combat takes effect when it ends. The option is off by default and applies to all your characters. Turning it off leaves the setting as it is.
 
 You can turn each stat on or off in any preset. Each preset remembers your changes, and **Reset this preset** undoes them. Presets also decide which stats the conditional sections show. They don't affect the Stat Summary or the notes added to an item's own stat lines, which have their own options.
+
+## Threat
+
+**Threat per second** estimates how much threat you'd make, so you can compare items by it. Each tank class gets its threat differently, so each has its own rotation. The change is shown as a percentage, which is more reliable than the number itself: the rotation assumes unlimited rage and mana and won't match a threat meter exactly.
+
+Everything is worked out against a target three levels above you, hit from the front:
+
+| | Chance | Source |
+| --- | --- | --- |
+| Miss | 9% − your hit (8%, plus 1% of your hit that doesn't count against a 15 point skill gap) | Classic 1.12 |
+| Dodge | 6.5% | Classic 1.12 |
+| Parry | 14% | Classic 1.12 |
+| Glancing blow | 40% of auto-attacks, for 65% damage | Classic 1.12 |
+| Crit | your crit − 1.8% | Classic 1.12 |
+| Spell miss | 17% − your spell hit, at least 1% | Classic 1.12 |
+
+Abilities can miss, be dodged or be parried, then crit for double damage. Auto-attacks can't crit when they glance.
+
+Your current numbers come from the game: weapon damage and swing speed (`UnitDamage`, `UnitAttackSpeed`), attack power, hit, crit and Holy spell damage. Assay adds the item's changes. A new main-hand weapon changes the damage and speed, keeping your haste: Δdamage = Δaverage weapon damage + attack power ÷ 14 × Δweapon speed. Attack power adds attack power ÷ 14 × weapon speed to each swing.
+
+Each ability's damage is read from its description in your spellbook, for the highest rank you know, so it follows your rank, talents and spell damage. Multipliers come from Forever's spell data. Bonus threat the game doesn't publish uses Classic 1.12 values, marked below.
+
+| Class | Rotation | Threat |
+| --- | --- | --- |
+| Druid, only in Bear or Dire Bear Form | Maul on every swing. Bear Form ignores your weapon. | (swing + Maul's bonus) × 1.75 (Classic 1.12) × 2.15 (Bear Form, +115%) |
+| Warrior | Heroic Strike on every swing. Shield Slam (with a shield) every 6 sec and Revenge every 5 sec, Sunder Armor on every other global cooldown. | Heroic Strike: damage + its bonus × 173 ÷ 157 (Classic 1.12). Revenge: damage + attack power × 0.225 (more with Improved Revenge) + 155 to 355 by rank (Classic 1.12). Shield Slam: damage + block value. Sunder Armor: 34 to 206 by rank. All × 1.8 (Defensive Stance, +80%), and × Defiance's bonus with a shield. |
+| Paladin | Seal of Righteousness on every swing that lands. Consecration every 8 sec against one target. Holy Shield (with a shield) every 10 sec, with all 4 charges used. | Auto-attacks × 1.8 (Righteous Fury, +80%). Holy damage × 1.8 × 1.9 (Righteous Fury's +90% to Holy), and Holy Shield's damage +20%. Spell damage adds 0.0765 (one-hander) or 0.12 (two-hander) per swing to the seal, 0.336 to each Consecration and 0.065 to each Holy Shield block. |
+
+Assumed: Warriors are in Defensive Stance and Paladins have Righteous Fury on. Losing a shield turns off Shield Slam, Holy Shield and Defiance. Other classes don't get the row.
 
 ## Install
 
@@ -231,10 +261,11 @@ Addons can't use the internet, so nothing is sent until you submit that page. A 
 - Putting on a shield when you have none doesn't show the block chance you'd gain.
 - While the game hides your stats from addons, nothing is shown.
 - The projected lines are in English only.
+- Threat per second leaves out Swipe, Cleave, Thunder Clap, Judgement, Blessing of Sanctuary, off-hand attacks, weapon skill bonuses, and a Druid's threat outside Bear Form.
 
 ## Changes from RatingBuster
 
-- Added the projected stats, their presets and conditional sections, `/assay check` and `/assay report`.
+- Added the projected stats, their presets and conditional sections, threat per second, `/assay check` and `/assay report`.
 - Added Forever's rating conversions, such as 14 critical strike rating for 1%.
 - Fixed item lines that weren't recognized, including haste, expertise, spell penetration and all resistances.
 - Attack power and spell damage against one creature type no longer count as general stats. Assay shows them in their own section.
