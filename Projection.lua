@@ -245,9 +245,53 @@ function Projection:GetPresetOption(dialogHidden)
 			if info.uiType == "cmd" then
 				print(("Assay: now using the %s preset."):format(presetNames[value]))
 			end
+			Projection:UpdateMouseoverCast()
 		end,
 	}
 end
+
+-----------------------
+-- Mouseover casting --
+-----------------------
+-- The game's own Mouseover Cast setting sends spells from your action bars to the unit under the mouse.
+-- Assay can turn it on with the Healer preset and off with the others. The game refuses the change
+-- in combat, so then it waits until combat ends.
+local MOUSEOVER_CVAR = "enableMouseoverCast"
+local pendingMouseover
+
+local function MouseoverCastSupported()
+	return IsMouseoverCastSupported ~= nil and IsMouseoverCastSupported() and C_CVar.GetCVar(MOUSEOVER_CVAR) ~= nil
+end
+
+function Projection:UpdateMouseoverCast()
+	-- For every profile, so changing to another spec's profile can turn it off again
+	local profile = Assay.db and Assay.db.profile
+	if not profile or not Assay.db.global.projMouseoverHealer or not MouseoverCastSupported() then
+		pendingMouseover = nil
+		return
+	end
+	local wanted = profile.projPreset == "healer" and "1" or "0"
+	local state = wanted == "1" and "on" or "off"
+	if C_CVar.GetCVar(MOUSEOVER_CVAR) == wanted then
+		pendingMouseover = nil
+	elseif InCombatLockdown() then
+		if pendingMouseover ~= wanted then
+			print(("Assay: mouseover casting will turn %s when combat ends."):format(state))
+		end
+		pendingMouseover = wanted
+	else
+		pendingMouseover = nil
+		C_CVar.SetCVar(MOUSEOVER_CVAR, wanted)
+		print(("Assay: mouseover casting %s."):format(state))
+	end
+end
+
+local mouseoverEvents = CreateFrame("Frame")
+mouseoverEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+mouseoverEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+mouseoverEvents:SetScript("OnEvent", function()
+	Projection:UpdateMouseoverCast()
+end)
 
 function Projection:GetOptions(get, set)
 	local function disabled()
@@ -288,6 +332,20 @@ function Projection:GetOptions(get, set)
 			type = "description",
 			name = "The choices below belong to the selected preset, and each preset keeps its own. You can also switch with /assay preset tank, healer, physical, magical or auto, for example in a macro.",
 			order = 5,
+		},
+		projMouseoverHealer = {
+			type = "toggle",
+			name = "Mouseover casting with the Healer preset",
+			desc = "Turn on the game's Mouseover Cast setting while the Healer preset is selected, and off with any other preset. "
+				.. "Spells from your action bars then go to the unit under the mouse. The game doesn't allow the change in combat, so it waits until combat ends.",
+			order = 5.5,
+			width = "full",
+			hidden = function() return not MouseoverCastSupported() end,
+			get = function() return Assay.db.global.projMouseoverHealer end,
+			set = function(_, value)
+				Assay.db.global.projMouseoverHealer = value
+				Projection:UpdateMouseoverCast()
+			end,
 		},
 		projConditions = {
 			type = "toggle",

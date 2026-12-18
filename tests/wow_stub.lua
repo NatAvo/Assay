@@ -37,7 +37,17 @@ function geterrorhandler() return error end
 function securecallfunction(f, ...) return f(...) end
 function xpcall_args(f, h, ...) return f(...) end
 function hooksecurefunc() end
-function InCombatLockdown() return false end
+function InCombatLockdown() return World.combat == true end
+-- Console variables, as strings like the client's
+World.cvars = { enableMouseoverCast = "0" }
+function IsMouseoverCastSupported() return true end
+C_CVar = {
+	GetCVar = function(name) return World.cvars[name] end,
+	SetCVar = function(name, value)
+		if World.combat and name == "enableMouseoverCast" then error("blocked in combat") end
+		World.cvars[name] = tostring(value)
+	end,
+}
 function GetTime() return 0 end
 function GetLocale() return "enUS" end
 function GetCurrentRegion() return 1 end
