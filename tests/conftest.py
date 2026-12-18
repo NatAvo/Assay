@@ -63,6 +63,15 @@ class Game:
         self.world["items"][link] = item
         return link
 
+    def enchant(self, link, enchant_id, line):
+        """The same item with a permanent enchant, which adds a line to its tooltip."""
+        enchanted = re.sub(r"(item:\d+):0", rf"\g<1>:{enchant_id}", link, count=1)
+        base = self.world["items"][link]
+        item = self.lua.table_from({key: base[key] for key in base})
+        item["lines"] = self.lua.table_from([*base["lines"].values(), f"Enchanted: {line}"])
+        self.world["items"][enchanted] = item
+        return enchanted
+
     def equip(self, slot, link):
         self.world.equipped[slot] = link
 

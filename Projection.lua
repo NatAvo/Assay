@@ -103,7 +103,7 @@ end
 ---@field label string
 ---@field stat Stat? Stat whose change is added to the live total
 ---@field now fun(): number? Live total; nil hides the row
----@field project? fun(change: fun(stat: Stat): number): number?, number? For values that aren't a plain sum
+---@field value? fun(change: fun(stat: Stat): number): number? For values that aren't a plain sum: the total after a change
 ---@field percent boolean?
 ---@field decimals integer?
 ---@field lowerIsBetter boolean?
@@ -116,22 +116,19 @@ local rows = {
 	{ group = "projSurvival", key = "armor", label = "Armor", stat = Stats.Armor, now = Armor },
 	{
 		group = "projSurvival", key = "physicalReduction", label = "Physical reduction", percent = true,
-		project = function(change)
+		value = function(change)
 			local armor = Armor()
-			if not armor then return end
-			local now, after = PhysicalReduction(armor), PhysicalReduction(armor + change(Stats.Armor))
-			if not now or not after then return end
-			return now * 100, after * 100
+			local reduction = armor and PhysicalReduction(armor + change(Stats.Armor))
+			return reduction and reduction * 100
 		end,
 	},
 	{
 		group = "projSurvival", key = "effectiveHealth", label = "Effective health", relative = true, verdict = "effective health",
-		project = function(change)
+		value = function(change)
 			local health, armor = First(UnitHealthMax("player")), Armor()
 			if not health or not armor then return end
-			local now, after = PhysicalReduction(armor), PhysicalReduction(armor + change(Stats.Armor))
-			if not now or not after then return end
-			return EffectiveHealth(health, now), EffectiveHealth(health + change(Stats.Health), after)
+			local reduction = PhysicalReduction(armor + change(Stats.Armor))
+			return reduction and EffectiveHealth(health + change(Stats.Health), reduction)
 		end,
 	},
 	{ group = "projSurvival", key = "dodge", label = "Dodge", stat = Stats.Dodge, percent = true, now = function() return First(GetDodgeChance()) end },
@@ -140,18 +137,16 @@ local rows = {
 	{ group = "projSurvival", key = "block", label = "Block", stat = Stats.BlockChance, percent = true, shield = true, now = function() return PositiveOnly(First(GetBlockChance())) end },
 	{
 		group = "projSurvival", key = "enemyMiss", label = "Enemy miss chance", percent = true,
-		project = function(change)
+		value = function(change)
 			local defense = Defense()
-			if not defense then return end
-			return EnemyChance(BASE_ENEMY_MISS_CHANCE, -1, defense), EnemyChance(BASE_ENEMY_MISS_CHANCE, -1, defense + change(Stats.Defense))
+			return defense and EnemyChance(BASE_ENEMY_MISS_CHANCE, -1, defense + change(Stats.Defense))
 		end,
 	},
 	{
 		group = "projSurvival", key = "enemyCrit", label = "Enemy crit chance", percent = true, lowerIsBetter = true,
-		project = function(change)
+		value = function(change)
 			local defense = Defense()
-			if not defense then return end
-			return EnemyChance(BASE_ENEMY_CRIT_CHANCE, 1, defense), EnemyChance(BASE_ENEMY_CRIT_CHANCE, 1, defense + change(Stats.Defense))
+			return defense and EnemyChance(BASE_ENEMY_CRIT_CHANCE, 1, defense + change(Stats.Defense))
 		end,
 	},
 
@@ -294,6 +289,30 @@ function Projection:GetOptions(get, set)
 			name = "The choices below belong to the selected preset, and each preset keeps its own. You can also switch with /assay preset tank, healer, physical, magical or auto, for example in a macro.",
 			order = 5,
 		},
+		projConditions = {
+			type = "toggle",
+			name = "Conditional effects",
+			desc = "Also show the stats with each item's Use effect or proc active, against the creature types an item names, and with more pieces of its set",
+			order = 6,
+			width = "full",
+			disabled = disabled,
+		},
+		projSameEnchant = {
+			type = "toggle",
+			name = "Assume the new item gets the same enchant",
+			desc = "Leave enchants out on both items, as if you'd move your enchant to the new one. Otherwise the new item counts with its own enchant, if any, and you lose the old one's.",
+			order = 7,
+			width = "full",
+			disabled = disabled,
+		},
+		projTempEnchants = {
+			type = "select",
+			name = "Weapon oils and stones",
+			desc = "What happens to a temporary enchant, such as a wizard oil or a sharpening stone, on a weapon you'd replace",
+			values = { reapply = "Assume you reapply it", lose = "Count it as lost" },
+			order = 8,
+			disabled = disabled,
+		},
 	}
 	args.preset.disabled = disabled
 	for i, group in ipairs(groups) do
@@ -333,6 +352,9 @@ function Projection:AddDefaults(profile, class, isPhysical, isCaster)
 	profile.showProjection = true
 	profile.projVerdict = true
 	profile.projPreset = "auto"
+	profile.projConditions = true
+	profile.projSameEnchant = false
+	profile.projTempEnchants = "reapply"
 
 	local autoGroups = {
 		projSurvival = true,
@@ -364,6 +386,168 @@ function Projection:MigrateOptions(profile)
 	end
 end
 
+-------------
+-- Effects --
+-------------
+-- Stats an item gives only in some situations, which the item's totals leave out:
+-- "Use:" effects, procs, bonuses against one creature type, and set bonuses you don't have yet
+local USE_PREFIX = "^" .. ITEM_SPELL_TRIGGER_ONUSE
+local SET_NAME = "^" .. ITEM_SET_NAME:gsub("[()]", "%%%0"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)") .. "$"
+local SET_BONUS_INACTIVE = "^" .. ITEM_SET_BONUS_GRAY:gsub("[()]", "%%%0"):gsub("%%d", "(%%d+)"):gsub("%%s", "")
+local SET_BONUS_ACTIVE = "^" .. ITEM_SET_BONUS:format("")
+
+local function StripColors(text)
+	return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function AddValues(stats, values)
+	for _, value in ipairs(values) do
+		local group = value.statGroup
+		if type(group) == "table" then
+			for _, stat in ipairs(group) do
+				stats[stat] = (stats[stat] or 0) + value.value
+			end
+		elseif group then
+			stats[group] = (stats[group] or 0) + value.value
+		end
+	end
+end
+
+---@class ItemEffect
+---@field kind "use"|"proc"|"creature"|"set"
+---@field key string|integer The creature type, or the set pieces needed
+---@field stats { [Stat]: number }
+
+local effectCache = {}
+
+---@param link string
+---@return { effects: ItemEffect[], setName: string?, setCount: integer? }
+local function ReadEffects(link)
+	local cached = effectCache[link]
+	if cached then return cached end
+	local result, byKey = { effects = {} }, {}
+	local data = C_TooltipInfo.GetHyperlink(link)
+	for i, line in ipairs(data and data.lines or {}) do
+		local text = line.leftText
+		if i > 1 and text and not issecretvalue(text) then
+			local plain = StripColors(text):trim()
+			local setName, setCount = plain:match(SET_NAME)
+			if setName then
+				result.setName, result.setCount = setName, tonumber(setCount)
+			end
+			local values = StatLogic:GetStatGroupValues(text, link, line.leftColor or HIGHLIGHT_FONT_COLOR)
+			if values.ignoreSum and #values > 0 then
+				local kind, key
+				local pieces = tonumber(plain:match(SET_BONUS_INACTIVE))
+				if values.condition then
+					kind, key = "creature", values.condition
+				elseif pieces then
+					kind, key = "set", pieces
+				elseif plain:find(USE_PREFIX) then
+					kind, key = "use", "use"
+				elseif not plain:find(SET_BONUS_ACTIVE) then
+					-- An active set bonus is already in your totals. Anything else is a chance to trigger.
+					kind, key = "proc", "proc"
+				end
+				if kind then
+					local effect = byKey[key]
+					if not effect then
+						effect = { kind = kind, key = key, stats = {} }
+						byKey[key] = effect
+						table.insert(result.effects, effect)
+					end
+					AddValues(effect.stats, values)
+				end
+			end
+		end
+	end
+	effectCache[link] = result
+	return result
+end
+
+-- The stats of one kind of effect on these items, or nil if they have none
+---@param links string[]
+---@param kind string
+---@param key? string|integer
+---@return { [Stat]: number }?
+local function EffectStats(links, kind, key)
+	local total
+	for _, link in ipairs(links) do
+		for _, effect in ipairs(ReadEffects(link).effects) do
+			if effect.kind == kind and (key == nil or effect.key == key) then
+				total = total or {}
+				for stat, value in pairs(effect.stats) do
+					total[stat] = (total[stat] or 0) + value
+				end
+			end
+		end
+	end
+	return total
+end
+
+local function EquippedLinks()
+	local links = {}
+	for slot = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
+		local link = GetInventoryItemLink("player", slot)
+		if link then
+			table.insert(links, link)
+		end
+	end
+	return links
+end
+
+local function CreatureName(condition)
+	local pattern = _G["TOOLTIP_ITEM_STAT_AP_VS_" .. condition .. "_INCREASE"]
+	return pattern and pattern:match(" against (.-)%.?$") or condition
+end
+
+--------------------------
+-- Temporary enchants   --
+--------------------------
+-- Oils, stones and the like. Item links leave them out, but your live totals include them.
+local WEAPON_SLOTS = { INVSLOT_MAINHAND, INVSLOT_OFFHAND }
+
+---@return { [integer]: { name: string, stats: { [Stat]: number } } } enchants By slot
+local function TemporaryEnchants()
+	local enchants = {}
+	local info = { GetWeaponEnchantInfo() }
+	for i, slot in ipairs(WEAPON_SLOTS) do
+		local has, enchantID = info[(i - 1) * 4 + 1], info[(i - 1) * 4 + 4]
+		local link = GetInventoryItemLink("player", slot)
+		if has and not issecretvalue(has) and link then
+			-- The enchant is the line that the weapon you hold has and its link doesn't
+			local known = {}
+			local linkData = C_TooltipInfo.GetHyperlink(link)
+			for _, line in ipairs(linkData and linkData.lines or {}) do
+				if line.leftText and not issecretvalue(line.leftText) then
+					known[StripColors(line.leftText)] = true
+				end
+			end
+			local candidates = {}
+			local held = C_TooltipInfo.GetInventoryItem("player", slot)
+			for _, line in ipairs(held and held.lines or {}) do
+				local text = line.leftText
+				if text and not issecretvalue(text) and not known[StripColors(text)] then
+					-- "Brilliant Wizard Oil (30 min)"
+					table.insert(candidates, (StripColors(text):gsub("%s*%(.-%)%s*$", "")))
+				end
+			end
+			if enchantID and not issecretvalue(enchantID) then
+				table.insert(candidates, (StatLogic:GetEnchantText(enchantID):gsub("^" .. ENCHANTED_TOOLTIP_LINE:format(""), "")))
+			end
+			for _, text in ipairs(candidates) do
+				local stats = {}
+				AddValues(stats, StatLogic:GetStatGroupValues(text, link, HIGHLIGHT_FONT_COLOR))
+				if next(stats) then
+					enchants[slot] = { name = text, stats = stats }
+					break
+				end
+			end
+		end
+	end
+	return enchants
+end
+
 -----------------
 -- Calculation --
 -----------------
@@ -371,17 +555,50 @@ local cache = {}
 
 function Projection:ClearCache()
 	wipe(cache)
+	wipe(effectCache)
 end
+
+-- Equipment, set counts and weapon enchants show up in comparisons that are already cached
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+events:SetScript("OnEvent", function()
+	Projection:ClearCache()
+end)
 
 local function IsShield(link)
 	return link and link ~= "NOITEM" and select(9, C_Item.GetItemInfo(link)) == "INVTYPE_SHIELD" or false
 end
 
+local function IsWeapon(link)
+	return select(12, C_Item.GetItemInfo(link)) == Enum.ItemClass.Weapon
+end
+
+-- A stat table that adds up the given tables, each times its sign
+local function Combine(...)
+	local sum = StatLogic.StatTable.new()
+	for i = 1, select("#", ...), 2 do
+		local stats, sign = select(i, ...)
+		for stat, value in pairs(stats or {}) do
+			if type(value) == "number" then
+				sum[stat] = (rawget(sum, stat) or 0) + value * sign
+			end
+		end
+	end
+	return sum
+end
+
+---@class Scenario
+---@field label string?
+---@field now { [Stat]: number }? Changes to your current totals that apply before the swap
+---@field after { [Stat]: number } Changes to your current totals after the swap
+
 -- The change in each derived stat from each item this one could replace
 ---@return table[]? comparisons One entry per slot the item could go in
 function Projection:GetComparisons(link, statModContext)
 	local global, profile = Assay.db.global, Assay.db.profile
-	local id, itemLink, equipped1, equipped2 = StatLogic:GetDiffID(link, global.sumIgnoreEnchant)
+	local ignoreEnchant = profile.projSameEnchant
+	local id, itemLink, equipped1, equipped2 = StatLogic:GetDiffID(link, ignoreEnchant)
 	if not id then return end
 
 	local numLines = StatLogic:GetItemTooltipNumLines(itemLink)
@@ -391,7 +608,7 @@ function Projection:GetComparisons(link, statModContext)
 		return cached
 	end
 
-	local diff1, diff2 = StatLogic:GetDiff(link, global.sumIgnoreEnchant, {
+	local diff1, diff2 = StatLogic:GetDiff(link, ignoreEnchant, {
 		sumIgnoreGems = global.sumIgnoreGems,
 		sumIgnoreExtraSockets = global.sumIgnoreExtraSockets,
 		auto = {
@@ -405,8 +622,9 @@ function Projection:GetComparisons(link, statModContext)
 	if not diff1 then return end
 
 	local isShield = IsShield(itemLink)
+	local temporary = TemporaryEnchants()
 	local function Compare(diff, sumType, ...)
-		local comparison = { changes = {}, replaced = {}, isShield = isShield }
+		local comparison = { replaced = {}, isShield = isShield, notes = {}, sections = {} }
 		for i = 1, select("#", ...) do
 			local equipped = select(i, ...)
 			if equipped and equipped ~= "NOITEM" then
@@ -414,8 +632,90 @@ function Projection:GetComparisons(link, statModContext)
 				comparison.replacesShield = comparison.replacesShield or IsShield(equipped)
 			end
 		end
-		for stat in pairs(neededStats) do
-			comparison.changes[stat] = addon.summaryFunc[stat](diff, statModContext, sumType, itemLink)
+
+		local function Summarize(sum)
+			local changes = {}
+			for stat in pairs(neededStats) do
+				changes[stat] = addon.summaryFunc[stat](sum, statModContext, sumType, itemLink)
+			end
+			return changes
+		end
+
+		-- A weapon you replace takes its oil or stone with it
+		local lost = {}
+		for slot, enchant in pairs(temporary) do
+			local held = GetInventoryItemLink("player", slot)
+			for _, replaced in ipairs(comparison.replaced) do
+				if replaced == held or replaced == StatLogic:RemoveEnchant(held) then
+					if profile.projTempEnchants == "lose" or not IsWeapon(itemLink) then
+						table.insert(lost, enchant.stats)
+						table.insert(comparison.notes, ("Counts %s as lost"):format(enchant.name))
+					else
+						table.insert(comparison.notes, ("Assumes you put %s on the new weapon"):format(enchant.name))
+					end
+				end
+			end
+		end
+		local base = Combine(diff, 1)
+		for _, stats in ipairs(lost) do
+			base = Combine(base, 1, stats, -1)
+		end
+		comparison.changes = Summarize(base)
+
+		if not profile.projConditions then
+			return comparison
+		end
+		local new = { itemLink }
+		local function Add(label, now, after)
+			table.insert(comparison.sections, { label = label, now = now and Summarize(Combine(now, 1)), after = Summarize(after) })
+		end
+
+		-- Each item with its own effect active
+		for _, effect in ipairs({ { "use", "With Use effects active" }, { "proc", "With procs active" } }) do
+			local before, after = EffectStats(comparison.replaced, effect[1]), EffectStats(new, effect[1])
+			if before or after then
+				Add(effect[2], before, Combine(base, 1, after, 1))
+			end
+		end
+
+		-- Against a creature type, counting what everything you wear gives against it
+		local creatures, order = {}, {}
+		for _, links in ipairs({ new, comparison.replaced }) do
+			for _, link in ipairs(links) do
+				for _, effect in ipairs(ReadEffects(link).effects) do
+					if effect.kind == "creature" and not creatures[effect.key] then
+						creatures[effect.key] = true
+						table.insert(order, effect.key)
+					end
+				end
+			end
+		end
+		table.sort(order)
+		local equipped = #order > 0 and EquippedLinks()
+		for _, creature in ipairs(order) do
+			local worn = EffectStats(equipped, "creature", creature)
+			Add("Against " .. CreatureName(creature), worn, Combine(
+				base, 1, worn, 1, EffectStats(comparison.replaced, "creature", creature), -1, EffectStats(new, "creature", creature), 1
+			))
+		end
+
+		-- Set bonuses this item could help complete, each with the smaller ones
+		local item = ReadEffects(itemLink)
+		local bonuses = {}
+		for _, effect in ipairs(item.effects) do
+			if effect.kind == "set" then
+				table.insert(bonuses, effect)
+			end
+		end
+		table.sort(bonuses, function(a, b) return a.key < b.key end)
+		local stats = {}
+		for _, bonus in ipairs(bonuses) do
+			stats = Combine(stats, 1, bonus.stats, 1)
+			local label = ("With %d pieces of %s"):format(bonus.key, item.setName or "the set")
+			if item.setCount then
+				label = label .. (" (you wear %d)"):format(item.setCount)
+			end
+			Add(label, nil, Combine(base, 1, stats, 1))
 		end
 		return comparison
 	end
@@ -435,38 +735,50 @@ function Projection:GetComparisons(link, statModContext)
 	return comparisons
 end
 
----@return number? now
----@return number? after
-local function ProjectRow(row, comparison)
+-- A row's total after the given changes to your current totals
+---@return number?
+local function RowValue(row, changes)
 	local function change(stat)
-		return comparison.changes[stat] or 0
+		return changes and changes[stat] or 0
 	end
-	if row.project then
-		return row.project(change)
+	if row.value then
+		return row.value(change)
 	end
 	if row.mana and not PositiveOnly(First(UnitPowerMax("player", MANA))) then return end
 	local now = row.now()
-	if not now then return end
-	if row.shield and comparison.replacesShield and not comparison.isShield then
-		return now, 0
-	end
-	local after = now + change(row.stat)
-	return now, math.max(after, 0)
+	return now and math.max(now + change(row.stat), 0)
 end
 
--- Values and colors for one comparison, leaving out everything that wouldn't visibly change
+local function Values(row, scenario, comparison)
+	local now, after = RowValue(row, scenario.now), RowValue(row, scenario.after)
+	if row.shield and after and comparison.replacesShield and not comparison.isShield then
+		after = 0
+	end
+	return now, after
+end
+
+-- Values and colors for one scenario of a comparison, leaving out everything that wouldn't visibly change.
+-- With a baseline, also leaves out rows that the scenario shows the same as the baseline does.
+---@param scenario Scenario
+---@param baseline Scenario?
 ---@return table[] results
-function Projection:GetResults(comparison, profile)
+function Projection:GetResults(scenario, profile, comparison, baseline)
 	local results, shown = {}, ShownRows(profile)
 	for _, row in ipairs(rows) do
 		if shown[row.key] then
-			local now, after = ProjectRow(row, comparison)
+			local now, after = Values(row, scenario, comparison)
 			if now and after then
 				local decimals = row.percent and 2 or row.decimals or 0
 				local delta = after - now
 				local visible = math.abs(delta) >= 0.5 * 10 ^ -decimals
 				if row.relative then
 					visible = now > 0 and math.abs(delta / now) >= 0.0005
+				end
+				if visible and baseline then
+					local baseNow, baseAfter = Values(row, baseline, comparison)
+					local precision = row.relative and 0.0005 * math.abs(now) or 0.5 * 10 ^ -decimals
+					visible = not baseNow or not baseAfter
+						or math.abs(now - baseNow) >= precision or math.abs(after - baseAfter) >= precision
 				end
 				if visible then
 					local suffix = row.percent and "%" or ""
@@ -534,13 +846,30 @@ function Projection:AddToTooltip(tooltip, lines, link, statModContext)
 			addon.Report:RecordLine(left, right)
 		end
 	end
+	local function AddResults(results)
+		for _, result in ipairs(results) do
+			AddLine(
+				result.label, NORMAL_FONT_COLOR,
+				("%s -> %s (%s)"):format(result.now, result.after, Colored(result.delta, result.better)), HIGHLIGHT_FONT_COLOR
+			)
+		end
+	end
 
 	local comparisons = self:GetComparisons(link, statModContext)
 	if not comparisons then return end
 
 	for _, comparison in ipairs(comparisons) do
-		local results = self:GetResults(comparison, profile)
-		if #results > 0 then
+		local main = { after = comparison.changes }
+		local results = self:GetResults(main, profile, comparison)
+		local sections = {}
+		for _, section in ipairs(comparison.sections) do
+			-- Only what the condition changes
+			local sectionResults = self:GetResults(section, profile, comparison, main)
+			if #sectionResults > 0 then
+				table.insert(sections, { label = section.label, results = sectionResults })
+			end
+		end
+		if #results > 0 or #sections > 0 then
 			local replaced = ReplacedNames(comparison)
 			addon.AddLine(tooltip, lines, " ")
 			AddLine(replaced == "" and "If equipped:" or ("If equipped, replacing %s:"):format(replaced), HIGHLIGHT_FONT_COLOR)
@@ -555,11 +884,13 @@ function Projection:AddToTooltip(tooltip, lines, link, statModContext)
 					AddLine(table.concat(verdict, ", "), HIGHLIGHT_FONT_COLOR)
 				end
 			end
-			for _, result in ipairs(results) do
-				AddLine(
-					result.label, NORMAL_FONT_COLOR,
-					("%s -> %s (%s)"):format(result.now, result.after, Colored(result.delta, result.better)), HIGHLIGHT_FONT_COLOR
-				)
+			AddResults(results)
+			for _, note in ipairs(comparison.notes) do
+				AddLine(note, GRAY_FONT_COLOR)
+			end
+			for _, section in ipairs(sections) do
+				AddLine(section.label .. ":", HIGHLIGHT_FONT_COLOR)
+				AddResults(section.results)
 			end
 		end
 	end
