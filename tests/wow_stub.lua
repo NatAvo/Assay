@@ -128,10 +128,24 @@ C_Timer = { After = function(_, f) f() end, NewTicker = function() return { Canc
 EventRegistry = { RegisterFrameEventAndCallback = function() end, RegisterFrameEventAndCallbackWithHandle = function(_, _, f) f() end, UnregisterFrameEvent = function() end }
 TooltipDataProcessor = { AddTooltipPreCall = function(_, f) World.preCall = f end }
 C_TooltipInfo = { GetHyperlink = function(link)
-	local data = { lines = { { leftText = World.items[link].name } } }
-	for _, text in ipairs(World.items[link].lines) do data.lines[#data.lines + 1] = { leftText = text } end
+	local item = World.items[link]
+	if not item then return end
+	local data = { lines = { { leftText = item.name } } }
+	for _, text in ipairs(item.lines) do data.lines[#data.lines + 1] = { leftText = text } end
 	return data
 end }
+-- Weapon oils and stones: World.tempEnchants[slot] = { id = 2628, text = "Brilliant Wizard Oil (30 min)" }
+World.tempEnchants = {}
+function C_TooltipInfo.GetInventoryItem(_, slot)
+	local data = World.equipped[slot] and C_TooltipInfo.GetHyperlink(World.equipped[slot])
+	local enchant = World.tempEnchants[slot]
+	if data and enchant then data.lines[#data.lines + 1] = { leftText = enchant.text } end
+	return data
+end
+function GetWeaponEnchantInfo()
+	local main, off = World.tempEnchants[16], World.tempEnchants[17]
+	return main ~= nil, 1800000, 0, main and main.id, off ~= nil, 1800000, 0, off and off.id
+end
 TooltipUtil = { GetDisplayedItem = function(tooltip) return nil, tooltip.link end }
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
 C_EventUtils = { IsEventValid = function() return true end }

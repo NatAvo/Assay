@@ -442,8 +442,14 @@ for patternKey, stats in pairs(tooltipItemStat) do
 	if pattern and not mixedItemStat[patternKey] then
 		local key, signed = normalizeItemStat(pattern)
 		if patternKey:find("_VS_") then
-			-- Attack power or spell damage against one creature type isn't general attack power or spell damage
-			stats = { false }
+			-- Attack power or spell damage against one creature type isn't general attack power or spell damage,
+			-- so it's left out of sums. Assay shows it separately, as a condition.
+			stats = {
+				stats[1],
+				ignoreSum = true,
+				reduction = not signed and stats.reduction or nil,
+				condition = patternKey:match("_VS_(%u+)_"),
+			}
 		elseif signed then
 			-- "-5" already carries its sign
 			stats.reduction = nil

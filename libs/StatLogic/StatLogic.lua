@@ -2401,6 +2401,7 @@ do
 					if statList.ignoreSum then
 						statGroups.ignoreSum = true
 					end
+					statGroups.condition = statList.condition
 					logStatGroups(statGroups)
 				end
 			else

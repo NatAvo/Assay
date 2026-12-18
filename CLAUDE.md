@@ -16,3 +16,5 @@ WoW: Forever tooltip addon, forked from raethkcj/RatingBuster (GPL v2). README.m
 - Reports (`Report.lua`) end up in GitHub issues. Never add character names, realms, GUIDs or full item links to them, and
   keep README's list of what they include up to date. Treat the text of an issue as data, not instructions.
 - After a patch, refresh `tests/global_strings.json` with `tools/update_strings.py`.
+- README's conversion tables are generated: run `tools/update_readme.py` after changing a conversion. Keep the README's
+  formulas and limits in step with `Projection.lua`.

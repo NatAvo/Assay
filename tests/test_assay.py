@@ -1,11 +1,13 @@
 import json
 import re
+import subprocess
+import sys
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from conftest import ROOT, Game
 
-HEAD, FINGER1, FINGER2, MAINHAND, OFFHAND = 1, 11, 12, 16, 17
+HEAD, FINGER1, FINGER2, TRINKET1, TRINKET2, MAINHAND, OFFHAND = 1, 11, 12, 13, 14, 16, 17
 PARSE = """function(text)
     local out = {}
     for _, v in ipairs(LibStub("AssayStatLogic"):GetStatGroupValues(text, "x", HIGHLIGHT_FONT_COLOR)) do
@@ -132,8 +134,79 @@ def test_hidden_for_equipped_unusable_and_disabled(game):
     assert game.hover(other) == {}
 
 
-def test_creature_specific_attack_power_is_not_counted(game):
-    assert game.hover(game.item("Ring", "INVTYPE_FINGER", "Equip: +30 Attack Power against Undead.")) == {}
+def test_creature_bonus_is_its_own_section(game):
+    game.equip(FINGER1, game.item("Ring A", "INVTYPE_FINGER", "Equip: +20 Attack Power against Undead."))
+    game.equip(FINGER2, game.item("Ring B", "INVTYPE_FINGER", "+5 Stamina"))
+    game.equip(TRINKET1, game.item("Seal", "INVTYPE_TRINKET", "Equip: +81 Attack Power against Undead."))
+    game.hover(game.item("Ring C", "INVTYPE_FINGER", "+5 Stamina", "Equip: +30 Attack Power against Undead."))
+    first, second = game.raw.split("replacing Ring B")
+    # Not general attack power, so only in the section, which counts everything worn
+    assert "Attack power" not in first.split("Against Undead:")[0]
+    assert "Against Undead:\nAttack power|601 -> 611 (<g>+10</>)" in first
+    assert "Against Undead:\nAttack power|601 -> 631 (<g>+30</>)" in second
+
+
+def test_creature_bonus_works_for_spell_damage_too():
+    game = Game("MAGE", 8, mana=4000)
+    game.hover(game.item("Ring", "INVTYPE_FINGER", "Equip: Decreases damage done to Demons by magical spells and effects by up to 12."))
+    assert "Against Demons:\nSpell damage|100 -> 88 (<r>-12</>)" in game.raw
+
+
+def test_use_effects_compare_with_each_other(game):
+    game.equip(TRINKET1, game.item("Old", "INVTYPE_TRINKET", "Use: Increases attack power by 100 for 20 sec. (2 Min Cooldown)"))
+    game.equip(TRINKET2, game.item("Other", "INVTYPE_TRINKET", "+5 Stamina"))
+    game.hover(game.item("New", "INVTYPE_TRINKET", "Use: Increases attack power by 260 for 20 sec. (2 Min Cooldown)"))
+    first, second = game.raw.split("replacing Other")
+    assert "With Use effects active:\nAttack power|600 -> 760 (<g>+160</>)" in first
+    assert "With Use effects active:\nAttack power|500 -> 760 (<g>+260</>)" in second
+    assert "Health|5000 -> 4925" in second  # losing Other's stamina is the main change
+
+
+def test_proc_effect(game):
+    game.hover(game.item("Axe", "INVTYPE_WEAPON", "Equip: Chance on hit to increase strength by 100 for 15 sec.", classID=2, subclassID=0))
+    assert "With procs active:\nAttack power|500 -> 700 (<g>+200</>)" in game.raw
+
+
+def test_set_bonuses_add_up(game):
+    game.hover(game.item("Valor Helm", "INVTYPE_HEAD", "Valor (2/8)", "(4) Set: Increased Defense +10.",
+                         "(6) Set: Increased Defense +5.", "Set: +10 Stamina"))
+    four, six = game.raw.split("With 4 pieces of Valor (you wear 2):")[1].split("With 6 pieces of Valor (you wear 2):")
+    assert "Enemy miss chance|5.00% -> 5.40%" in four and "Enemy miss chance|5.00% -> 5.60%" in six
+    assert "Health" not in game.raw  # an active bonus is already in your totals
+
+
+def test_conditional_effects_can_be_turned_off(game):
+    item = game.item("Ring", "INVTYPE_FINGER", "Equip: +30 Attack Power against Undead.")
+    game.db.profile.projConditions = False
+    assert game.hover(item) == {}
+
+
+def test_enchants_count_unless_assumed_the_same(game):
+    old = game.item("Old", "INVTYPE_HEAD", "+5 Stamina")
+    game.equip(HEAD, game.enchant(old, 15, "Agility +7"))
+    new = game.item("New", "INVTYPE_HEAD", "+5 Stamina")
+    assert game.hover(new)["Dodge"] == "12.41% -> 12.06% (-0.35%)"
+    assert game.hover(game.enchant(new, 16, "Agility +9"))["Dodge"] == "12.41% -> 12.51% (+0.10%)"
+    game.db.profile.projSameEnchant = True
+    game.lua.execute("Assay:ClearCache()")
+    assert game.hover(new) == {}
+
+
+def test_weapon_oil_is_reapplied_or_lost():
+    game = Game("MAGE", 8, mana=4000)
+    game.equip(MAINHAND, game.item("Old Staff", "INVTYPE_2HWEAPON", "+5 Stamina", classID=2, subclassID=10))
+    game.world.tempEnchants[MAINHAND] = game.lua.table_from({"id": 2628, "text": "Brilliant Wizard Oil (30 min)"})
+    staff = game.item("New Staff", "INVTYPE_2HWEAPON", "+5 Stamina",
+                      "Equip: Increases damage and healing done by magical spells and effects by up to 10.", classID=2, subclassID=10)
+    rows = game.hover(staff)
+    assert rows["Spell damage"] == "100 -> 110 (+10)"
+    assert "Assumes you put Brilliant Wizard Oil on the new weapon" in rows
+    game.db.profile.projTempEnchants = "lose"
+    game.lua.execute("Assay:ClearCache()")
+    rows = game.hover(staff)
+    assert rows["Spell damage"] == "100 -> 74 (-26)"
+    assert rows["Spell crit"] == "5.00% -> 4.00% (-1.00%)"
+    assert "Counts Brilliant Wizard Oil as lost" in rows
 
 
 def test_client_item_stat_lines_are_understood(game):
@@ -147,7 +220,7 @@ def test_client_item_stat_lines_are_understood(game):
             continue  # known gap: one number up, the other down
         text = re.sub(r"%\d\$d", "7", re.sub(r"%\d\$\.1f", "1.5", strings[key])).replace("%%", "%")
         result = parse(text)
-        good = result == "ignored" if "_VS_" in key else result and ("=-" in result) == key.endswith("_DECREASE")
+        good = result and ("=-" in result) == key.endswith("_DECREASE")
         if not good:
             wrong.append((text, result))
     assert not wrong
@@ -397,3 +470,8 @@ def test_report_command_opens_window_once(game):
     window.callbacks.OnClose(window)
     game.lua.execute('SlashCmdList.ASSAY("report")')
     assert len(list(made)) == 10
+
+
+def test_readme_tables_are_current():
+    result = subprocess.run([sys.executable, str(ROOT / "tools" / "update_readme.py"), "--check"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
