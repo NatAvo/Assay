@@ -17,7 +17,7 @@ Attack power               581 -> 611 (+30)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, and the mouseover casting option and threat estimate in 0.5.0, pass their tests against a simulated client but haven't been checked in the game yet.
+**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, and the damage lines for each magic school in 0.6.0 pass their tests against a simulated client but haven't been checked in the game yet.
 
 ## What it does
 
@@ -33,7 +33,7 @@ The stats it can show:
 
 - **Survival:** health, armor, physical damage reduction, effective health, dodge, parry, block, and an enemy's chance to miss or crit you
 - **Melee and ranged:** attack power, crit, hit and haste
-- **Spells:** spell damage, healing, spell crit, hit and haste
+- **Spells:** spell damage, damage for each magic school, healing, spell crit, hit and haste
 - **Mana:** mana, and mana per 5 seconds while casting and while not casting
 - **Threat:** an estimate of a Warrior's, Bear Form Druid's or Paladin's threat per second
 
@@ -65,6 +65,7 @@ In these formulas, Δ is the change from the swap: the new item's amount minus t
 | Melee, ranged and spell hit | `GetCombatRatingBonus` for hit rating plus `GetHitModifier`, `GetRangedHitModifier` or `GetSpellHitModifier` |
 | Melee, ranged and spell haste | `GetMeleeHaste`, `GetRangedHaste`, `UnitSpellHaste` |
 | Spell damage | `GetSpellBonusDamage`, the lowest of the six magic schools, as on the character sheet |
+| Arcane, fire, frost, holy, nature and shadow damage | `GetSpellBonusDamage` for that school |
 | Healing | `GetSpellBonusHealing` |
 | Spell crit | `GetSpellCritChance` |
 | Mana | `UnitPowerMax` |
@@ -90,7 +91,8 @@ In these formulas, Δ is the change from the swap: the new item's amount minus t
 | Melee and ranged crit | crit + Δcrit% + Δcrit rating ÷ 14 + ΔAgility × crit per Agility |
 | Melee and ranged hit | hit + Δhit% + Δhit rating ÷ 10 |
 | Melee and ranged haste | haste + Δhaste% + Δhaste rating ÷ 10 |
-| Spell damage | spell damage + Δ"damage and healing done by magical spells" + Δspell damage. Bonuses to one school, such as fire damage, aren't included. |
+| Spell damage | spell damage + Δ"damage and healing done by magical spells" + Δspell damage. Bonuses to one school have their own row. |
+| Arcane, fire, frost, holy, nature and shadow damage | that school's damage + Δspell damage + Δthat school's own bonus. Shown only if the swap changes the school's own bonus, since otherwise it would repeat the spell damage line. |
 | Healing | healing + Δ"damage and healing done by magical spells" + Δhealing |
 | Spell crit | spell crit + Δspell crit% + Δcrit rating ÷ 14 + ΔIntellect × spell crit per Intellect |
 | Spell hit | spell hit + Δspell hit% + Δhit rating ÷ 10 |
@@ -196,7 +198,7 @@ A preset decides which stats are listed. Switch in the options under **Projected
 | `/assay preset tank` | All survival stats, attack power, melee hit and threat per second |
 | `/assay preset healer` | Health, healing, spell crit, spell haste, mana and mana regeneration |
 | `/assay preset physical` | Health, attack power, crit, hit and haste: ranged for hunters, melee for everyone else |
-| `/assay preset magical` | Health, spell damage, spell crit, hit and haste, mana and mana regeneration while casting |
+| `/assay preset magical` | Health, spell damage, damage for each magic school, spell crit, hit and haste, mana and mana regeneration while casting |
 
 **Mouseover casting with the Healer preset**, under Projected stats, ties the game's own Mouseover Cast setting to your preset. With the Healer preset, spells from your action bars go to the friendly unit under the mouse, whether that's a party or raid frame or a character in the world. With any other preset, they go to your target as usual. The game doesn't allow this setting to change in combat, so a switch made in combat takes effect when it ends. The option is off by default and applies to all your characters. Turning it off leaves the setting as it is.
 
@@ -255,7 +257,7 @@ Addons can't use the internet, so nothing is sent until you submit that page. A 
 - Assay knows how much each Use effect and proc gives, but not how often it's up, so it doesn't average them into the main lines.
 - Losing a set bonus by taking off a set piece isn't shown. The game doesn't say how many pieces each active bonus needs.
 - A weapon oil or stone on an item in your bags isn't counted, because item links don't include it.
-- Bonuses to one spell school, such as "+20 Fire Damage", aren't added to spell damage. The character sheet shows the lowest school, which they wouldn't raise.
+- Bonuses to one spell school, such as "+20 Fire Spell Damage", show as fire damage and aren't added to spell damage. The character sheet shows the lowest school, which they usually wouldn't raise.
 - Druid form bonuses, such as attack power in Cat Form, count only while you're in that form.
 - If the item needs a higher level than yours, conversions for that level are applied to your current totals.
 - Putting on a shield when you have none doesn't show the block chance you'd gain.

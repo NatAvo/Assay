@@ -98,6 +98,79 @@ def test_caster_sees_spell_stats():
     assert "Attack power" not in rows
 
 
+SCHOOLS = ["Arcane", "Fire", "Frost", "Holy", "Nature", "Shadow"]
+
+
+def mage(**player):
+    game = Game("MAGE", 8, mana=4000, **player)
+    command(game, "preset magical")
+    return game
+
+
+def schools_shown(rows):
+    return [school for school in SCHOOLS if f"{school} damage" in rows]
+
+
+@pytest.mark.parametrize("school", SCHOOLS)
+@pytest.mark.parametrize("line", [
+    "Equip: Increases damage done by {} spells and effects by up to 20.",
+    "+20 {} Spell Damage",
+])
+def test_school_damage_has_its_own_row(school, line):
+    game = mage()
+    rows = game.hover(game.item("Ring", "INVTYPE_FINGER", line.format(school)))
+    assert rows[f"{school} damage"] == "100 -> 120 (+20)"
+    assert f"+20 {school.lower()} damage" in rows  # the verdict
+    assert schools_shown(rows) == [school] and "Spell damage" not in rows
+
+
+@pytest.mark.parametrize("school", ["Fire", "Frost", "Shadow"])
+def test_school_damage_from_enchants(school):
+    game = mage()
+    gloves = game.item("Gloves", "INVTYPE_HAND")
+    rows = game.hover(game.enchant(gloves, 2616, f"{school} Damage +20"))
+    assert rows[f"{school} damage"] == "100 -> 120 (+20)"
+
+
+def test_school_damage_is_lost_and_swapped():
+    game = mage()
+    game.world.player.schoolDamage = game.lua.table_from({3: 30})
+    game.equip(FINGER1, game.item("Fire Ring", "INVTYPE_FINGER", "+30 Fire Spell Damage"))
+    game.equip(FINGER2, game.item("Plain Ring", "INVTYPE_FINGER", "+5 Stamina"))
+    game.hover(game.item("Frost Ring", "INVTYPE_FINGER", "+20 Frost Spell Damage"))
+    first, second = game.raw.split("replacing Plain Ring")
+    assert "Fire damage|130 -> 100 (<r>-30</>)" in first and "Frost damage|100 -> 120 (<g>+20</>)" in first
+    assert "Fire damage" not in second and "Frost damage|100 -> 120" in second
+
+
+def test_school_damage_counts_general_spell_damage():
+    general = "Equip: Increases damage and healing done by magical spells and effects by up to 10."
+    game = mage()
+    rows = game.hover(game.item("Ring", "INVTYPE_FINGER", general, "+20 Fire Spell Damage"))
+    assert rows["Spell damage"] == "100 -> 110 (+10)" and rows["Fire damage"] == "100 -> 130 (+30)"
+    assert schools_shown(rows) == ["Fire"]
+    # General spell damage alone would only repeat itself for every school
+    assert schools_shown(game.hover(game.item("Plain", "INVTYPE_FINGER", general))) == []
+
+
+def test_school_damage_from_use_effects():
+    game = mage()
+    game.hover(game.item("Trinket", "INVTYPE_TRINKET", "Use: Increases fire spell damage by 50 for 20 sec."))
+    assert "With Use effects active:\nFire damage|100 -> 150 (<g>+50</>)" in game.raw
+
+
+def test_elemental_weapon_hits_are_not_spell_damage():
+    game = mage()
+    rows = game.hover(game.item("Sword", "INVTYPE_WEAPON", "10 - 20 Damage", "+3 - 5 Fire Damage", "+5 Stamina", classID=2, subclassID=7))
+    assert "Health" in rows and schools_shown(rows) == []
+
+
+def test_healer_preset_leaves_out_school_damage():
+    game = mage()
+    command(game, "preset healer")
+    assert schools_shown(game.hover(game.item("Ring", "INVTYPE_FINGER", "+20 Holy Spell Damage"))) == []
+
+
 @pytest.mark.parametrize("cls, class_id", [("WARRIOR", 1), ("PALADIN", 2), ("HUNTER", 3), ("ROGUE", 4), ("PRIEST", 5),
                                            ("SHAMAN", 7), ("MAGE", 8), ("WARLOCK", 9), ("DRUID", 11)])
 def test_every_class_loads(cls, class_id):

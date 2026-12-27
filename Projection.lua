@@ -68,6 +68,13 @@ local function SpellDamage()
 	return lowest
 end
 
+-- One school's bonus, which includes what applies to every school
+local function SchoolDamage(school)
+	return function()
+		return Sum((GetSpellBonusDamage(school)))
+	end
+end
+
 local function ManaRegen(index)
 	local perSecond = Sum((select(index, GetManaRegen())))
 	return perSecond and perSecond * 5
@@ -112,6 +119,7 @@ end
 ---@field verdict string? Short name to use in the verdict line
 ---@field shield boolean? Drops to 0 without a shield
 ---@field mana boolean? Only for characters with mana
+---@field includes Stat? A broader stat that `stat` includes. The row is hidden when only that one changes, since it has its own row.
 local rows = {
 	{ group = "projSurvival", key = "health", label = "Health", stat = Stats.Health, now = function() return First(UnitHealthMax("player")) end },
 	{ group = "projSurvival", key = "armor", label = "Armor", stat = Stats.Armor, now = Armor },
@@ -162,6 +170,12 @@ local rows = {
 	{ group = "projRanged", key = "rangedHaste", label = "Ranged haste", stat = Stats.RangedHaste, percent = true, now = function() return First(GetRangedHaste()) end },
 
 	{ group = "projSpell", key = "spellDamage", label = "Spell damage", stat = Stats.SpellDamage, verdict = "spell damage", now = SpellDamage },
+	{ group = "projSpell", key = "arcaneDamage", label = "Arcane damage", stat = Stats.ArcaneDamage, includes = Stats.SpellDamage, verdict = "arcane damage", now = SchoolDamage(7) },
+	{ group = "projSpell", key = "fireDamage", label = "Fire damage", stat = Stats.FireDamage, includes = Stats.SpellDamage, verdict = "fire damage", now = SchoolDamage(3) },
+	{ group = "projSpell", key = "frostDamage", label = "Frost damage", stat = Stats.FrostDamage, includes = Stats.SpellDamage, verdict = "frost damage", now = SchoolDamage(5) },
+	{ group = "projSpell", key = "holyDamage", label = "Holy damage", stat = Stats.HolyDamage, includes = Stats.SpellDamage, verdict = "holy damage", now = SchoolDamage(2) },
+	{ group = "projSpell", key = "natureDamage", label = "Nature damage", stat = Stats.NatureDamage, includes = Stats.SpellDamage, verdict = "nature damage", now = SchoolDamage(4) },
+	{ group = "projSpell", key = "shadowDamage", label = "Shadow damage", stat = Stats.ShadowDamage, includes = Stats.SpellDamage, verdict = "shadow damage", now = SchoolDamage(6) },
 	{ group = "projSpell", key = "healing", label = "Healing", stat = Stats.HealingPower, verdict = "healing", now = function() return First(GetSpellBonusHealing()) end },
 	{ group = "projSpell", key = "spellCrit", label = "Spell crit", stat = Stats.SpellCrit, percent = true, verdict = "spell crit", now = function() return First(GetSpellCritChance()) end },
 	{ group = "projSpell", key = "spellHit", label = "Spell hit", stat = Stats.SpellHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_SPELL), (GetSpellHitModifier())) end },
@@ -228,7 +242,10 @@ local presetRows = {
 		"attackPower", "meleeHit", "threat"
 	),
 	healer = Set("health", "healing", "spellCrit", "spellHaste", "mana", "regenCasting", "regenNotCasting"),
-	magical = Set("health", "spellDamage", "spellCrit", "spellHit", "spellHaste", "mana", "regenCasting"),
+	magical = Set(
+		"health", "spellDamage", "arcaneDamage", "fireDamage", "frostDamage", "holyDamage", "natureDamage", "shadowDamage",
+		"spellCrit", "spellHit", "spellHaste", "mana", "regenCasting"
+	),
 }
 
 function Projection:GetPresetName()
@@ -846,6 +863,14 @@ local function Values(row, scenario, comparison)
 	return now, after
 end
 
+-- Whether a scenario changes the row's stat by more or less than the broader stat it includes
+local function ChangesBeyondIncluded(row, scenario)
+	local function own(changes)
+		return changes and changes[row.stat] - changes[row.includes] or 0
+	end
+	return math.abs(own(scenario.after) - own(scenario.now)) >= 0.5
+end
+
 -- Values and colors for one scenario of a comparison, leaving out everything that wouldn't visibly change.
 -- With a baseline, also leaves out rows that the scenario shows the same as the baseline does.
 ---@param scenario Scenario
@@ -854,7 +879,7 @@ end
 function Projection:GetResults(scenario, profile, comparison, baseline)
 	local results, shown = {}, ShownRows(profile)
 	for _, row in ipairs(rows) do
-		if shown[row.key] then
+		if shown[row.key] and (not row.includes or ChangesBeyondIncluded(row, scenario)) then
 			local now, after = Values(row, scenario, comparison)
 			if now and after then
 				local decimals = row.percent and 2 or row.decimals or 0

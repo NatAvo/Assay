@@ -247,7 +247,8 @@ function GetCombatRatingBonus() return stat(0) end
 function GetMeleeHaste() return stat(0) end
 function GetRangedHaste() return stat(0) end
 function UnitSpellHaste() return stat(0) end
-function GetSpellBonusDamage() return stat(P.spellDamage or 100) end
+-- P.schoolDamage = { [school] = what you have for that school on top of the rest }
+function GetSpellBonusDamage(school) return stat((P.spellDamage or 100) + (P.schoolDamage and P.schoolDamage[school] or 0)) end
 -- Main hand damage and speed: P.damage = { low, high, speed }
 function UnitDamage() local d = P.damage or { 100, 200, 2.5 } return stat(d[1]), stat(d[2]), 0, 0, 0, 0, stat(1) end
 function UnitAttackSpeed() return stat((P.damage or { 100, 200, 2.5 })[3]), nil end
