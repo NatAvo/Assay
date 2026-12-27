@@ -247,6 +247,8 @@ local options = {
 				end)
 			end,
 		},
+		record = addon.Record:GetOption(),
+		recordclear = addon.Record:GetClearOption(),
 		projection = addon.Projection:GetOptions(getOption, setOption),
 		preset = addon.Projection:GetPresetOption(true),
 		pp = {

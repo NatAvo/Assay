@@ -697,6 +697,83 @@ def test_bear_threat_follows_weapon_dps():
     assert rows["Threat per second"] == threat_row(bear(156.25), bear(165.25))
 
 
+def recorder(*auras, **player):
+    game = druid(*auras, **player)
+    game.printed = []
+    game.g.print = lambda *a: game.printed.append(" ".join(map(str, a)))
+    game.lua.execute('FireEvent("PLAYER_LOGIN")')
+    return game
+
+
+def snapshots(game):
+    return list(game.g.AssayRecordDB.snapshots.values())
+
+
+def test_recording_is_off_until_asked_for():
+    game = recorder()
+    game.lua.execute('FireEvent("UNIT_AURA", "player")')
+    assert snapshots(game) == []
+    game.g.SlashCmdList.ASSAY("record")
+    assert len(snapshots(game)) == 1 and "recording" in game.printed[-1]
+    game.g.SlashCmdList.ASSAY("record")
+    game.world.player.crit = 20
+    game.lua.execute('FireEvent("UNIT_AURA", "player")')
+    assert len(snapshots(game)) == 1 and "with 1 snapshots" in game.printed[-1]
+    game.g.SlashCmdList.ASSAY("recordclear")
+    assert snapshots(game) == []
+
+
+def test_recording_adds_a_snapshot_only_when_something_changes():
+    game = recorder()
+    game.g.SlashCmdList.ASSAY("record")
+    game.lua.execute('FireEvent("UNIT_AURA", "player") FireEvent("UNIT_STATS", "player")')
+    assert len(snapshots(game)) == 1
+    game.world.auras[1126] = True
+    game.lua.execute('FireEvent("UNIT_AURA", "player")')
+    game.world.secret = True
+    game.world.player.crit = 30
+    game.lua.execute('FireEvent("UNIT_STATS", "player")')
+    assert [list(s.buffs.values()) for s in snapshots(game)] == [[], [1126]]  # none while stats are hidden
+
+
+def record_forms(tmp_path, cat_damage):
+    """A recording in no form and in Cat Form with a 62.5 DPS weapon, written as the game writes it."""
+    game = recorder(damage=game_damage(225 + 500 / 14 * 3.6, 3.6))
+    game.equip(MAINHAND, weapon(game, "Slow Staff", "180 - 270", "3.60"))
+    game.g.SlashCmdList.ASSAY("record")
+    game.world.form, game.world.auras[768] = 1, True
+    game.world.player.damage = game.lua.table_from(game_damage(cat_damage + 500 / 14, 1.0))
+    game.lua.execute('FireEvent("UPDATE_SHAPESHIFT_FORM")')
+    saved = game.lua.eval("""function()
+        local function write(v)
+            if type(v) ~= "table" then return type(v) == "string" and ("%q"):format(v) or tostring(v) end
+            local out = {}
+            for k, x in pairs(v) do out[#out + 1] = "[" .. write(k) .. "] = " .. write(x) end
+            return "{\\n" .. table.concat(out, ",\\n") .. "\\n}"
+        end
+        return "AssayDB = {}\\nAssayRecordDB = " .. write(AssayRecordDB) .. "\\n"
+    end""")()
+    path = tmp_path / "Assay.lua"
+    path.write_text(saved, "utf-8")
+    result = subprocess.run([sys.executable, str(ROOT / "tools" / "check_record.py"), str(path)], capture_output=True, text=True, encoding="utf-8")
+    return saved, result
+
+
+def test_recording_can_be_checked_against_the_game(tmp_path):
+    saved, result = record_forms(tmp_path, cat_damage=62.5)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert re.search(r"Cat Form +Slow Staff .* 62\.5 +62\.5 +1\.000 OK", result.stdout)
+    assert re.search(r"No form +Slow Staff .* 225\.0 +225\.0 +1\.000 OK", result.stdout)
+    for private in ("Tester", "Player-1", "|H", "item:"):
+        assert private not in saved
+
+
+def test_recording_check_finds_a_wrong_calculation(tmp_path):
+    _, result = record_forms(tmp_path, cat_damage=70)
+    assert result.returncode == 1
+    assert re.search(r"Cat Form .* 70\.0 +62\.5 +1\.120 DIFFERENT", result.stdout)
+
+
 def game_damage(average, speed):
     return {1: average - 10, 2: average + 10, 3: speed}
 

@@ -116,6 +116,8 @@ local function Weapon(link)
 	return weapon
 end
 
+Threat.ReadWeapon = Weapon
+
 -- A Druid's form swings a paw at the form's own speed, with the weapon's DPS. The weapon's speed doesn't matter.
 ---@param link string?
 ---@param speed number

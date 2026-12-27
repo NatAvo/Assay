@@ -161,7 +161,7 @@ C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = fu
 C_EventUtils = { IsEventValid = function() return true end }
 C_Secrets = { ShouldAurasBeSecret = function() return World.secret end, ShouldUnitStatsBeSecret = function() return World.secret end }
 World.auras = {}
-C_UnitAuras = { GetBuffDataByIndex = function() end, GetDebuffDataByIndex = function() end, GetPlayerAuraBySpellID = function(id) return World.auras[id] and {} or nil end }
+C_UnitAuras = { GetBuffDataByIndex = function(_, i) local ids = {} for id in pairs(World.auras) do ids[#ids + 1] = id end return ids[i] and { spellId = ids[i], name = "spell" .. ids[i], applications = 0 } end, GetDebuffDataByIndex = function() end, GetPlayerAuraBySpellID = function(id) return World.auras[id] and {} or nil end }
 C_System = { GetFrameStack = function() return {} end }
 C_Spell = { GetSpellName = function(id) return "spell" .. id end, GetSpellInfo = function() end, GetSpellSubtext = function() end, GetSpellDescription = function(id) return World.descriptions[id] or "" end }
 -- Spellbook descriptions, as the client shows them: World.descriptions[id] = "..."
@@ -226,6 +226,10 @@ C_SpellBook = { IsSpellKnown = IsPlayerSpell, IsSpellInSpellBook = IsPlayerSpell
 function FindSpellBookSlotBySpellID(id) return World.known[id] and 1 or nil end
 function GetShapeshiftForm() return 0 end
 function GetShapeshiftFormInfo() end
+function GetShapeshiftFormID() return World.form end
+time = os.time
+function GetNumSpecGroups() return 1 end
+function GetActiveSpecGroup() return 1 end
 function UnitStat(_, i) local v = P.stats and P.stats[i] or 100 return stat(v), stat(v), 0, 0 end
 function UnitHealthMax() return stat(P.health) end
 function UnitPowerMax() return stat(P.mana or 0) end

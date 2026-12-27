@@ -693,6 +693,10 @@ function HeldFlatDamage()
 	return heldFlatDamage
 end
 
+function Projection:GetHeldFlatDamage()
+	return HeldFlatDamage()
+end
+
 -----------------
 -- Calculation --
 -----------------
