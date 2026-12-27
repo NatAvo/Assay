@@ -2,9 +2,9 @@
 ## Title: Assay
 ## IconTexture: Interface\AddOns\Assay\images\icon_64.png
 ## Notes: Shows what equipping an item does to your dodge, crit, health and other character stats
-## Version: 0.7.0
+## Version: 0.8.0
 ## Author: NatAvo (based on RatingBuster by Whitetooth and raethkcj)
-## SavedVariables: AssayDB
+## SavedVariables: AssayDB, AssayRecordDB
 ## Dependencies: AssayStatLogic
 ## OptionalDeps: Ace3, LibDualSpec-1.0, Pawn
 ## X-Category: Interface Enhancements
@@ -36,4 +36,5 @@ TipHooker.lua
 Report.lua
 Projection.lua
 Threat.lua
+Record.lua
 RatingBuster.lua

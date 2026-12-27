@@ -17,7 +17,7 @@ Attack power               581 -> 611 (+30)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, the damage lines for each magic school in 0.6.0, and the weapon damage in Druid forms in 0.7.0 pass their tests against a simulated client but haven't been checked in the game yet.
+**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, the damage lines for each magic school in 0.6.0, the weapon damage in Druid forms in 0.7.0, and the recorder in 0.8.0 pass their tests against a simulated client but haven't been checked in the game yet.
 
 ## What it does
 
@@ -245,7 +245,19 @@ Don't run it together with RatingBuster: both would add to the same tooltips.
 - `/assay` opens the options. **Projected stats** controls the lines above. RatingBuster's Stat Summary is still there, but off by default.
 - `/assay preset` followed by a preset's name switches to it.
 - `/assay check` compares Assay's conversions with what the game reports and prints any difference. Run it after a patch.
+- `/assay record` starts or stops recording your weapon damage and stats, to check Assay's calculations. `/assay recordclear` empties the recording. See below.
 - `/assay report` helps you report a problem or suggest something.
+
+## Check the calculations
+
+`/assay record` saves a snapshot whenever your form, weapon, buffs or stats change. Each has your level, class, form, buffs (as spell IDs), weapon and off hand item with their enchants, attack power, crit, hit and haste, the damage range and swing speed the game reports, the time, and the weapon damage Assay calculated. It's off by default, keeps up to 2,000 snapshots and pauses while the game hides your stats. It leaves out your character's name and realm, and stays on your computer.
+
+1. Out of combat, type `/assay record`.
+2. Change forms, weapons and buffs, waiting a second after each change.
+3. Type `/assay record` again to stop, then `/reload` so the game saves the file.
+4. Run `python tools/check_record.py "<game>/_forever_/WTF/Account/<account>/SavedVariables/Assay.lua"`. It needs `lupa`. It takes attack power and damage bonuses out of the game's range and lists what's left next to Assay's number.
+
+Forever doesn't let addons read how hard your hits land, so the recording doesn't have that. For hits, turn on the game's own `/combatlog`: the snapshots' times show what you had on.
 
 ## Report a problem
 
@@ -269,7 +281,7 @@ Addons can't use the internet, so nothing is sent until you submit that page. A 
 
 ## Changes from RatingBuster
 
-- Added the projected stats, their presets and conditional sections, threat per second, `/assay check` and `/assay report`.
+- Added the projected stats, their presets and conditional sections, threat per second, `/assay check`, `/assay record` and `/assay report`.
 - Added Forever's rating conversions, such as 14 critical strike rating for 1%.
 - Fixed item lines that weren't recognized, including haste, expertise, spell penetration and all resistances.
 - Attack power and spell damage against one creature type no longer count as general stats. Assay shows them in their own section.
