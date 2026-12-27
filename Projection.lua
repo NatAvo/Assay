@@ -102,6 +102,36 @@ local function EnemyChance(base, sign, defense)
 	return math.min(math.max(base + sign * skillDifference * PERCENT_PER_DEFENSE, 0), 100)
 end
 
+-- A Druid's weapon damage per hit in a form, without attack power
+local CAT_FORM, BEAR_FORM, DIRE_BEAR_FORM = 768, 5487, 9634
+local HeldFlatDamage -- Defined below, since it reads items
+
+local function InForm(id)
+	return C_UnitAuras.GetPlayerAuraBySpellID(id) ~= nil
+end
+
+---@param speed number The form's swing speed, from SpellShapeshiftForm
+---@param forms integer[]
+---@param otherForms integer[] Hidden while you're in one of these
+local function FormWeaponDamage(speed, forms, otherForms)
+	return function(change, changes)
+		local known = false
+		for _, id in ipairs(forms) do
+			known = known or IsPlayerSpell(id)
+		end
+		for _, id in ipairs(otherForms) do
+			known = known and not InForm(id)
+		end
+		if not known then return end
+		local held = GetInventoryItemLink("player", INVSLOT_MAINHAND)
+		local swap = changes and changes.swap or {}
+		local now = addon.Threat:PawDamage(held, speed)
+		local from, to = addon.Threat:PawDamage(swap.weaponFrom, speed), addon.Threat:PawDamage(swap.weaponTo, speed)
+		if not now or not from or not to then return end
+		return math.max(now - from + to + HeldFlatDamage() + change("flatWeaponDamage"), 0)
+	end
+end
+
 ----------
 -- Rows --
 ----------
@@ -119,6 +149,7 @@ end
 ---@field verdict string? Short name to use in the verdict line
 ---@field shield boolean? Drops to 0 without a shield
 ---@field mana boolean? Only for characters with mana
+---@field class string? Only for this class
 ---@field includes Stat? A broader stat that `stat` includes. The row is hidden when only that one changes, since it has its own row.
 local rows = {
 	{ group = "projSurvival", key = "health", label = "Health", stat = Stats.Health, now = function() return First(UnitHealthMax("player")) end },
@@ -163,6 +194,15 @@ local rows = {
 	{ group = "projMelee", key = "meleeCrit", label = "Melee crit", stat = Stats.MeleeCrit, percent = true, verdict = "crit", now = function() return First(GetCritChance()) end },
 	{ group = "projMelee", key = "meleeHit", label = "Melee hit", stat = Stats.MeleeHit, percent = true, now = function() return Sum(GetCombatRatingBonus(CR_HIT_MELEE), (GetHitModifier())) end },
 	{ group = "projMelee", key = "meleeHaste", label = "Melee haste", stat = Stats.MeleeHaste, percent = true, now = function() return First(GetMeleeHaste()) end },
+
+	{
+		group = "projMelee", key = "catWeaponDamage", label = "Weapon damage in Cat Form", decimals = 1, class = "DRUID", verdict = "weapon damage in Cat Form",
+		value = FormWeaponDamage(1, { CAT_FORM }, { BEAR_FORM, DIRE_BEAR_FORM }),
+	},
+	{
+		group = "projMelee", key = "bearWeaponDamage", label = "Weapon damage in Bear Form", decimals = 1, class = "DRUID", verdict = "weapon damage in Bear Form",
+		value = FormWeaponDamage(2.5, { BEAR_FORM, DIRE_BEAR_FORM }, { CAT_FORM }),
+	},
 
 	{ group = "projRanged", key = "rangedAttackPower", label = "Ranged attack power", stat = Stats.RangedAttackPower, verdict = "ranged attack power", now = function() return AttackPower(UnitRangedAttackPower) end },
 	{ group = "projRanged", key = "rangedCrit", label = "Ranged crit", stat = Stats.RangedCrit, percent = true, verdict = "ranged crit", now = function() return First(GetRangedCritChance()) end },
@@ -234,12 +274,12 @@ local function Set(...)
 	return set
 end
 
-local meleeDamage = Set("health", "attackPower", "meleeCrit", "meleeHit", "meleeHaste")
+local meleeDamage = Set("health", "attackPower", "meleeCrit", "meleeHit", "meleeHaste", "catWeaponDamage")
 local rangedDamage = Set("health", "rangedAttackPower", "rangedCrit", "rangedHit", "rangedHaste")
 local presetRows = {
 	tank = Set(
 		"health", "armor", "physicalReduction", "effectiveHealth", "dodge", "parry", "block", "enemyMiss", "enemyCrit",
-		"attackPower", "meleeHit", "threat"
+		"attackPower", "meleeHit", "bearWeaponDamage", "threat"
 	),
 	healer = Set("health", "healing", "spellCrit", "spellHaste", "mana", "regenCasting", "regenNotCasting"),
 	magical = Set(
@@ -415,7 +455,10 @@ function Projection:GetOptions(get, set)
 		}
 	end
 	for i, row in ipairs(rows) do
-		args[row.group].args[row.key] = { type = "toggle", name = row.label, order = i }
+		args[row.group].args[row.key] = {
+			type = "toggle", name = row.label, order = i,
+			hidden = row.class ~= nil and row.class ~= addon.class,
+		}
 	end
 	return {
 		type = "group",
@@ -637,12 +680,26 @@ local function TemporaryEnchants()
 	return enchants
 end
 
+-- Weapon damage that doesn't depend on speed, from the enchant and the stone on the weapon you hold
+local heldFlatDamage
+function HeldFlatDamage()
+	if not heldFlatDamage then
+		local link = GetInventoryItemLink("player", INVSLOT_MAINHAND)
+		local sum = link and StatLogic:GetSum(link)
+		local temporary = TemporaryEnchants()[INVSLOT_MAINHAND]
+		heldFlatDamage = (sum and sum[Stats.AverageWeaponDamage] or 0)
+			+ (temporary and temporary.stats[Stats.AverageWeaponDamage] or 0)
+	end
+	return heldFlatDamage
+end
+
 -----------------
 -- Calculation --
 -----------------
 local cache = {}
 
 function Projection:ClearCache()
+	heldFlatDamage = nil
 	wipe(cache)
 	wipe(effectCache)
 end
@@ -727,6 +784,8 @@ function Projection:GetComparisons(link, statModContext)
 			for stat in pairs(neededStats) do
 				changes[stat] = addon.summaryFunc[stat](sum, statModContext, sumType, itemLink)
 			end
+			-- From enchants, stones and the like. The weapon's own damage range isn't in this stat.
+			changes.flatWeaponDamage = sum[Stats.AverageWeaponDamage]
 			return changes
 		end
 
@@ -749,17 +808,19 @@ function Projection:GetComparisons(link, statModContext)
 		for _, stats in ipairs(lost) do
 			base = Combine(base, 1, stats, -1)
 		end
-		-- What the threat estimate needs to know besides stats
+		-- What the threat estimate and the form rows need to know besides stats
 		local mainHand = GetInventoryItemLink("player", INVSLOT_MAINHAND)
 		local swap = {
 			shield = comparison.isShield or IsShield(GetInventoryItemLink("player", INVSLOT_OFFHAND)) and not comparison.replacesShield,
 		}
-		if IsWeapon(itemLink) and select(9, C_Item.GetItemInfo(itemLink)) ~= "INVTYPE_WEAPONOFFHAND" then
-			for _, replaced in ipairs(comparison.replaced) do
-				if mainHand and (replaced == mainHand or replaced == StatLogic:RemoveEnchant(mainHand)) then
-					swap.weaponFrom, swap.weaponTo = mainHand, itemLink
-				end
+		local isMainHand = IsWeapon(itemLink) and Set("INVTYPE_WEAPON", "INVTYPE_WEAPONMAINHAND", "INVTYPE_2HWEAPON")[select(9, C_Item.GetItemInfo(itemLink))]
+		for _, replaced in ipairs(comparison.replaced) do
+			if mainHand and (replaced == mainHand or replaced == StatLogic:RemoveEnchant(mainHand)) then
+				swap.weaponFrom, swap.weaponTo = mainHand, isMainHand and itemLink or nil
 			end
+		end
+		if not mainHand and isMainHand and sumType == "diff1" then
+			swap.weaponTo = itemLink
 		end
 		local function Summarize(sum)
 			local changes = SummarizeStats(sum)

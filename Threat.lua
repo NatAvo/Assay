@@ -55,6 +55,7 @@ local RIGHTEOUS_FURY = 25780
 local DEFIANCE = 12792
 local IMPROVED_REVENGE = 12797
 local BEAR_FORM, DIRE_BEAR_FORM = 5487, 9634
+local BEAR_SPEED = 2.5 -- SpellShapeshiftForm, for both bear forms
 
 -------------
 -- Reading --
@@ -115,16 +116,27 @@ local function Weapon(link)
 	return weapon
 end
 
+-- A Druid's form swings a paw at the form's own speed, with the weapon's DPS. The weapon's speed doesn't matter.
+---@param link string?
+---@param speed number
+---@return number? damage Average per swing without attack power; nil if the weapon can't be read
+function Threat:PawDamage(link, speed)
+	if not link then return 0 end
+	local weapon = Weapon(link)
+	return weapon and weapon.damage / weapon.speed * speed
+end
+
 -----------
 -- Model --
 -----------
 ---@class ThreatSwap What an item would change besides stats
 ---@field weaponFrom string? Main hand weapon it replaces
----@field weaponTo string? Main hand weapon it puts in its place
+---@field weaponTo string? Main hand weapon it puts in its place, if any
 ---@field shield boolean? Whether you'd have a shield afterwards
 
 -- Your melee numbers after the change
-local function Melee(change, swap, ignoreWeapon)
+---@param formSpeed number? The swing speed of the Druid form you're in
+local function Melee(change, swap, formSpeed)
 	local low, high, _, _, _, _, percent = UnitDamage("player")
 	local speed = UnitAttackSpeed("player")
 	local base, positive, negative = UnitAttackPower("player")
@@ -135,12 +147,16 @@ local function Melee(change, swap, ignoreWeapon)
 
 	local damage = (low + high) / 2
 	-- Attack power adds to each swing by the weapon's own speed, without haste
-	local baseSpeed = speed
-	if not ignoreWeapon then
+	local baseSpeed = formSpeed or speed
+	if not formSpeed then
 		local held = Weapon(GetInventoryItemLink("player", INVSLOT_MAINHAND))
 		baseSpeed = held and held.speed or speed
 	end
-	if not ignoreWeapon and swap.weaponTo then
+	if formSpeed then
+		local from, to = Threat:PawDamage(swap.weaponFrom, formSpeed), Threat:PawDamage(swap.weaponTo, formSpeed)
+		if not from or not to then return end
+		damage = damage + (to - from + change("flatWeaponDamage")) * percent
+	elseif swap.weaponTo then
 		local from, to = Weapon(swap.weaponFrom), Weapon(swap.weaponTo)
 		if not to then return end
 		from = from or { damage = 0, speed = baseSpeed }
@@ -177,8 +193,7 @@ end
 
 local function Druid(change, swap)
 	if not HasAura(BEAR_FORM) and not HasAura(DIRE_BEAR_FORM) then return end
-	-- Bear Form ignores the weapon
-	local melee = Melee(change, swap, true)
+	local melee = Melee(change, swap, BEAR_SPEED)
 	local maul = After(Known(MAUL), "by")
 	if not melee or not maul then return end
 	return BEAR_THREAT * MAUL_THREAT * (melee.damage + maul) * melee.yellow / melee.speed
