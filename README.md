@@ -17,7 +17,7 @@ Attack power               581 -> 611 (+30)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, and the damage lines for each magic school in 0.6.0 pass their tests against a simulated client but haven't been checked in the game yet.
+**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, the damage lines for each magic school in 0.6.0, and the weapon damage in Druid forms in 0.7.0 pass their tests against a simulated client but haven't been checked in the game yet.
 
 ## What it does
 
@@ -32,7 +32,7 @@ When you hover over a piece of equipment you could wear, Assay adds an **If equi
 The stats it can show:
 
 - **Survival:** health, armor, physical damage reduction, effective health, dodge, parry, block, and an enemy's chance to miss or crit you
-- **Melee and ranged:** attack power, crit, hit and haste
+- **Melee and ranged:** attack power, crit, hit and haste, and a Druid's weapon damage in Cat and Bear Form
 - **Spells:** spell damage, damage for each magic school, healing, spell crit, hit and haste
 - **Mana:** mana, and mana per 5 seconds while casting and while not casting
 - **Threat:** an estimate of a Warrior's, Bear Form Druid's or Paladin's threat per second
@@ -91,6 +91,7 @@ In these formulas, Δ is the change from the swap: the new item's amount minus t
 | Melee and ranged crit | crit + Δcrit% + Δcrit rating ÷ 14 + ΔAgility × crit per Agility |
 | Melee and ranged hit | hit + Δhit% + Δhit rating ÷ 10 |
 | Melee and ranged haste | haste + Δhaste% + Δhaste rating ÷ 10 |
+| Weapon damage in Cat Form, in Bear Form | weapon DPS × the form's swing speed (1.0 sec for Cat, 2.5 sec for Bear and Dire Bear) + flat weapon damage from the weapon's enchant and stone. This is the average per hit before attack power, which adds attack power ÷ 14 × the form's speed. The weapon's own speed doesn't matter. Druids only: in a form you see that form's line, otherwise each form you know. |
 | Spell damage | spell damage + Δ"damage and healing done by magical spells" + Δspell damage. Bonuses to one school have their own row. |
 | Arcane, fire, frost, holy, nature and shadow damage | that school's damage + Δspell damage + Δthat school's own bonus. Shown only if the swap changes the school's own bonus, since otherwise it would repeat the spell damage line. |
 | Healing | healing + Δ"damage and healing done by magical spells" + Δhealing |
@@ -195,9 +196,9 @@ A preset decides which stats are listed. Switch in the options under **Projected
 | Command | Shows |
 | --- | --- |
 | `/assay preset auto` | What suits your class and talents (the default) |
-| `/assay preset tank` | All survival stats, attack power, melee hit and threat per second |
+| `/assay preset tank` | All survival stats, attack power, melee hit, threat per second, and a Druid's weapon damage in Bear Form |
 | `/assay preset healer` | Health, healing, spell crit, spell haste, mana and mana regeneration |
-| `/assay preset physical` | Health, attack power, crit, hit and haste: ranged for hunters, melee for everyone else |
+| `/assay preset physical` | Health, attack power, crit, hit and haste: ranged for hunters, melee for everyone else. Druids also see their weapon damage in Cat Form. |
 | `/assay preset magical` | Health, spell damage, damage for each magic school, spell crit, hit and haste, mana and mana regeneration while casting |
 
 **Mouseover casting with the Healer preset**, under Projected stats, ties the game's own Mouseover Cast setting to your preset. With the Healer preset, spells from your action bars go to the friendly unit under the mouse, whether that's a party or raid frame or a character in the world. With any other preset, they go to your target as usual. The game doesn't allow this setting to change in combat, so a switch made in combat takes effect when it ends. The option is off by default and applies to all your characters. Turning it off leaves the setting as it is.
@@ -227,7 +228,7 @@ Each ability's damage is read from its description in your spellbook, for the hi
 
 | Class | Rotation | Threat |
 | --- | --- | --- |
-| Druid, only in Bear or Dire Bear Form | Maul on every swing. Bear Form ignores your weapon. | (swing + Maul's bonus) × 1.75 (Classic 1.12) × 2.15 (Bear Form, +115%) |
+| Druid, only in Bear or Dire Bear Form | Maul on every swing. Bear Form swings every 2.5 sec with your weapon's DPS, whatever the weapon's speed. | (swing + Maul's bonus) × 1.75 (Classic 1.12) × 2.15 (Bear Form, +115%) |
 | Warrior | Heroic Strike on every swing. Shield Slam (with a shield) every 6 sec and Revenge every 5 sec, Sunder Armor on every other global cooldown. | Heroic Strike: damage + its bonus × 173 ÷ 157 (Classic 1.12). Revenge: damage + attack power × 0.225 (more with Improved Revenge) + 155 to 355 by rank (Classic 1.12). Shield Slam: damage + block value. Sunder Armor: 34 to 206 by rank. All × 1.8 (Defensive Stance, +80%), and × Defiance's bonus with a shield. |
 | Paladin | Seal of Righteousness on every swing that lands. Consecration every 8 sec against one target. Holy Shield (with a shield) every 10 sec, with all 4 charges used. | Auto-attacks × 1.8 (Righteous Fury, +80%). Holy damage × 1.8 × 1.9 (Righteous Fury's +90% to Holy), and Holy Shield's damage +20%. Spell damage adds 0.0765 (one-hander) or 0.12 (two-hander) per swing to the seal, 0.336 to each Consecration and 0.065 to each Holy Shield block. |
 
@@ -258,6 +259,7 @@ Addons can't use the internet, so nothing is sent until you submit that page. A 
 - Losing a set bonus by taking off a set piece isn't shown. The game doesn't say how many pieces each active bonus needs.
 - A weapon oil or stone on an item in your bags isn't counted, because item links don't include it.
 - Bonuses to one spell school, such as "+20 Fire Spell Damage", show as fire damage and aren't added to spell damage. The character sheet shows the lowest school, which they usually wouldn't raise.
+- Weapon damage in Druid forms follows the [WoWSims Forever simulator](https://github.com/wowsims/forever), which cites in-game measurements. It isn't certain whether item quality also changes the DPS a form uses.
 - Druid form bonuses, such as attack power in Cat Form, count only while you're in that form.
 - If the item needs a higher level than yours, conversions for that level are applied to your current totals.
 - Putting on a shield when you have none doesn't show the block chance you'd gain.

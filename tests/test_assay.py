@@ -614,6 +614,89 @@ def test_bear_threat_comes_from_maul_and_attack_power():
     assert "threat" in game.raw.splitlines()[2]  # in the verdict
 
 
+def weapon(game, name, damage, speed, *lines, slot="INVTYPE_2HWEAPON"):
+    return game.item(name, slot, f"{damage} Damage", f"Speed {speed}", *lines, classID=2, subclassID=10)
+
+
+def druid(*auras, preset="physical", **player):
+    game = tank("DRUID", 11, preset=False, mana=3000, **player)
+    command(game, f"preset {preset}")
+    game.world.known[768] = game.world.known[9634] = True
+    for aura in auras:
+        game.world.auras[aura] = True
+    return game
+
+
+CAT, BEAR = "Weapon damage in Cat Form", "Weapon damage in Bear Form"
+
+
+def test_form_weapon_damage_depends_on_dps_not_speed():
+    game = druid()
+    game.equip(MAINHAND, weapon(game, "Slow", "180 - 270", "3.60"))
+    assert CAT not in game.hover(weapon(game, "Fast", "100 - 150", "2.00", "+5 Stamina"))  # both 62.5 DPS
+    rows = game.hover(weapon(game, "Better", "112 - 168", "2.00"))
+    assert rows[CAT] == "62.5 -> 70.0 (+7.5)" and BEAR not in rows
+    assert "+7.5 weapon damage in Cat Form" in rows  # the verdict
+    command(game, "preset tank")
+    rows = game.hover(weapon(game, "Better 2", "112 - 168", "2.00"))
+    assert rows[BEAR] == "156.2 -> 175.0 (+18.8)" and CAT not in rows
+
+
+def test_form_weapon_damage_matches_the_simulator():
+    """WoWSims Forever has Spiritchaser Staff's paw at 26-40 in Cat Form and 67-101 in Bear Form, plus 8 from a weightstone."""
+    game = druid(preset="auto")
+    game.equip(MAINHAND, weapon(game, "Spiritchaser Staff", "75 - 113", "2.80"))
+    game.world.tempEnchants[MAINHAND] = game.lua.table_from({"id": 1703, "text": "Weighted +8 (30 min)"})
+    game.db.profile.projTempEnchants = "lose"
+    game.lua.execute("Assay:ClearCache()")
+    rows = game.hover(weapon(game, "New", "180 - 270", "3.60"))
+    assert rows[CAT] == "41.6 -> 62.5 (+20.9)"
+    assert rows[BEAR] == "91.9 -> 156.2 (+64.3)"
+
+
+def test_form_weapon_damage_shows_the_form_you_are_in():
+    for aura, shown, hidden in ((768, CAT, BEAR), (9634, BEAR, CAT)):
+        game = druid(aura, preset="auto")
+        rows = game.hover(weapon(game, "New", "180 - 270", "3.60"))
+        assert rows[shown].startswith("0.0 -> ") and hidden not in rows
+    game = druid(preset="auto")
+    game.world.known[768] = game.world.known[9634] = False
+    assert not {CAT, BEAR} & set(game.hover(weapon(game, "New", "180 - 270", "3.60", "+5 Stamina")))
+
+
+def test_form_weapon_damage_counts_flat_enchants_in_full():
+    game = druid()
+    old = weapon(game, "Old", "180 - 270", "3.60")
+    game.equip(MAINHAND, game.enchant(old, 1896, "Weapon Damage +9"))
+    rows = game.hover(weapon(game, "New", "180 - 270", "3.60"))
+    assert rows[CAT] == "71.5 -> 62.5 (-9.0)"
+
+
+def test_form_weapon_damage_is_only_for_druids():
+    game = tank("WARRIOR", 1)
+    rows = game.hover(weapon(game, "New", "180 - 270", "3.60"))
+    assert not {CAT, BEAR} & set(rows)
+    hidden = """function(p) return p:GetOptions(function() end, function() end).args.projMelee.args.bearWeaponDamage.hidden end"""
+    assert game.lua.eval(hidden)(game.Assay.Projection) is True
+    game = druid()
+    assert game.lua.eval(hidden)(game.Assay.Projection) is False
+
+
+def test_bear_threat_follows_weapon_dps():
+    game = druid(9634, preset="tank", damage=game_damage(156.25 + 500 / 14 * 2.5, 2.5), crit=10)
+    game.world.descriptions[9881] = "Increases the druid's next attack by 128 damage."
+    game.world.known[9881] = True
+    game.equip(MAINHAND, weapon(game, "Slow", "180 - 270", "3.60"))
+    assert "Threat per second" not in game.hover(weapon(game, "Fast", "100 - 150", "2.00", "+5 Stamina"))
+
+    def bear(paw):
+        return 2.15 * 1.75 * (paw + 500 / 14 * 2.5 + 128) * landed() * 1.082 / 2.5
+    rows = game.hover(weapon(game, "Better", "112 - 168", "2.00"))
+    assert rows["Threat per second"] == threat_row(bear(156.25), bear(175))
+    rows = game.hover(game.enchant(weapon(game, "Enchanted", "180 - 270", "3.60"), 1896, "Weapon Damage +9"))
+    assert rows["Threat per second"] == threat_row(bear(156.25), bear(165.25))
+
+
 def game_damage(average, speed):
     return {1: average - 10, 2: average + 10, 3: speed}
 
