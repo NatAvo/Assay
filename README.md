@@ -17,7 +17,7 @@ Attack power               581 -> 611 (+30)
 
 Assay is a fork of [RatingBuster](https://github.com/raethkcj/RatingBuster) by Whitetooth and raethkcj, which supplies the item parsing and the stat conversions.
 
-**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, the damage lines for each magic school in 0.6.0, the weapon damage in Druid forms in 0.7.0, and the recorder in 0.8.0 pass their tests against a simulated client but haven't been checked in the game yet.
+**Status:** 0.3.0 has been checked in the game. The conditional effects and enchant handling added in 0.4.0, the mouseover casting option and threat estimate in 0.5.0, and the damage lines for each magic school in 0.6.0 pass their tests against a simulated client but haven't been checked in the game yet. The recorder added in 0.8.0 works in the game, and its recordings confirm the weapon damage calculation for Cat and Dire Bear Form added in 0.7.0 (see [Limits](#limits)).
 
 ## What it does
 
@@ -271,7 +271,7 @@ Addons can't use the internet, so nothing is sent until you submit that page. A 
 - Losing a set bonus by taking off a set piece isn't shown. The game doesn't say how many pieces each active bonus needs.
 - A weapon oil or stone on an item in your bags isn't counted, because item links don't include it.
 - Bonuses to one spell school, such as "+20 Fire Spell Damage", show as fire damage and aren't added to spell damage. The character sheet shows the lowest school, which they usually wouldn't raise.
-- Weapon damage in Druid forms follows the [WoWSims Forever simulator](https://github.com/wowsims/forever), which cites in-game measurements. It isn't certain whether item quality also changes the DPS a form uses.
+- Weapon damage in Druid forms follows the [WoWSims Forever simulator](https://github.com/wowsims/forever), which cites in-game measurements. Recordings on a level 60 Druid matched it to within rounding in Cat and Dire Bear Form, with two rare weapons (2.7 speed) and an uncommon one (1.6 speed). Epic weapons, flat weapon damage from enchants and stones, and the damage of abilities such as Shred and Maul haven't been checked.
 - Druid form bonuses, such as attack power in Cat Form, count only while you're in that form.
 - If the item needs a higher level than yours, conversions for that level are applied to your current totals.
 - Putting on a shield when you have none doesn't show the block chance you'd gain.
